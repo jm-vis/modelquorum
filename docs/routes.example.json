@@ -1,0 +1,29 @@
+{
+  "routes": [
+    {
+      "id": "claude-provider-a",
+      "tool": "claude",
+      "model": "provider-model-name",
+      "data_class": "describe which data may go to this provider",
+      "provider": {
+        "base_url": "https://provider.example/api",
+        "credential_env": "NAME_OF_YOUR_VARIABLE"
+      }
+    },
+    {
+      "id": "claude-default",
+      "tool": "claude",
+      "model": "sonnet",
+      "data_class": "describe which data may go to this provider"
+    },
+    {
+      "id": "codex-default",
+      "tool": "codex",
+      "model": "codex-model-name",
+      "data_class": "describe which data may go to this provider"
+    }
+  ],
+  "fallbacks": {
+    "review": ["claude-provider-a", "claude-default", "codex-default"]
+  }
+}

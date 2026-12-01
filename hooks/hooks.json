@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "node \"${PLUGIN_ROOT}/tools/codex/hooks/posttool-vibe-handoff-run.mjs\"", "timeout": 600, "statusMessage": "posttool-vibe-handoff-run", "async": false }
+        ]
+      }
+    ]
+  }
+}

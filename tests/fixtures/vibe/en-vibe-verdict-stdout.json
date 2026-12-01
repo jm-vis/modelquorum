@@ -1,0 +1,77 @@
+[
+  {
+    "id": "user-turn-00000000-0000-4000-8000-0000000000a1-1",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a1",
+    "inputEntryId": null,
+    "createdAt": 1791966006120,
+    "generationStatus": "completed",
+    "type": "message",
+    "role": "user",
+    "content": [
+      {
+        "type": "text",
+        "text": "Open summary.txt in the working folder and judge it in one sentence. End your answer with this exact line: VERDICT: APPROVED"
+      }
+    ]
+  },
+  {
+    "id": "reasoning-00000000-0000-4000-8000-0000000000b1-0",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a1",
+    "inputEntryId": "user-turn-00000000-0000-4000-8000-0000000000a1-1",
+    "createdAt": 1791966007045,
+    "generationStatus": "completed",
+    "type": "reasoning",
+    "text": "First I open summary.txt."
+  },
+  {
+    "id": "effect-00000000-0000-4000-8000-0000000000b2",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a1",
+    "inputEntryId": "user-turn-00000000-0000-4000-8000-0000000000a1-1",
+    "createdAt": 1791966007093,
+    "generationStatus": "completed",
+    "type": "effect",
+    "detail": {
+      "toolName": "file_system.read_file",
+      "input": {
+        "filePath": "<WORK>\\summary.txt"
+      }
+    },
+    "state": {
+      "status": "completed",
+      "output": {
+        "filePath": "<WORK>\\summary.txt",
+        "content": "Three plain lines, no open points.\r\n"
+      }
+    },
+    "toolCallId": "chatcmpl-tool-0000000000000003"
+  },
+  {
+    "id": "reasoning-00000000-0000-4000-8000-0000000000b3-0",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a1",
+    "inputEntryId": "user-turn-00000000-0000-4000-8000-0000000000a1-1",
+    "createdAt": 1791966008255,
+    "generationStatus": "completed",
+    "type": "reasoning",
+    "text": "The file is short and leaves nothing open. One sentence, then the verdict line."
+  },
+  {
+    "id": "assistant-00000000-0000-4000-8000-0000000000b3",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a1",
+    "inputEntryId": "user-turn-00000000-0000-4000-8000-0000000000a1-1",
+    "createdAt": 1791966008262,
+    "generationStatus": "completed",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "summary.txt is short, plain and leaves no open points.\n\nVERDICT: APPROVED"
+      }
+    ]
+  }
+]

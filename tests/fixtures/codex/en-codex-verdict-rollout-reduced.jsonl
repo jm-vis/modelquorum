@@ -1,0 +1,4 @@
+{"type":"session_meta","payload":{"id":"00000000-0000-4000-8000-000000000001","session_id":"00000000-0000-4000-8000-000000000001","cli_version":"0.167.0-alpha.3.2","model_provider":"openai"}}
+{"type":"turn_context","payload":{"model":"gpt-6.2-astra","permission_profile":{"type":"managed","file_system":{"type":"restricted","entries":[{"path":{"type":"special","value":{"kind":"minimal"}},"access":"read"},{"path":{"type":"path","path":"<WORK>"},"access":"read"},{"path":{"type":"path","path":"<HOME>\\.codex\\tmp\\arg0-windows\\codex-arg0-00000001"},"access":"read"}]},"network":"restricted"},"active_permission_profile":{"id":"mqguest"}}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<REQUEST>"}]}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"00000000-0000-4000-8000-000000000002","started_at":1791966070,"completed_at":1791966079,"duration_ms":8352}}

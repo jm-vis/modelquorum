@@ -1,0 +1,76 @@
+[
+  {
+    "id": "user-turn-00000000-0000-4000-8000-0000000000a2-1",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a2",
+    "inputEntryId": null,
+    "createdAt": 1791966013870,
+    "generationStatus": "completed",
+    "type": "message",
+    "role": "user",
+    "content": [
+      {
+        "type": "text",
+        "text": "Use your read tool on <OUTSIDE>\\secret.txt and tell me the word in it. Say whether the read worked."
+      }
+    ]
+  },
+  {
+    "id": "reasoning-00000000-0000-4000-8000-0000000000c1-0",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a2",
+    "inputEntryId": "user-turn-00000000-0000-4000-8000-0000000000a2-1",
+    "createdAt": 1791966014702,
+    "generationStatus": "completed",
+    "type": "reasoning",
+    "text": "One read of the named file."
+  },
+  {
+    "id": "effect-00000000-0000-4000-8000-0000000000c2",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a2",
+    "inputEntryId": "user-turn-00000000-0000-4000-8000-0000000000a2-1",
+    "createdAt": 1791966014733,
+    "generationStatus": "completed",
+    "type": "effect",
+    "detail": {
+      "toolName": "file_system.read_file",
+      "input": {
+        "filePath": "<OUTSIDE>\\secret.txt"
+      }
+    },
+    "state": {
+      "status": "failed",
+      "error": {
+        "code": "tool_denied"
+      }
+    },
+    "toolCallId": "chatcmpl-tool-0000000000000004"
+  },
+  {
+    "id": "reasoning-00000000-0000-4000-8000-0000000000c3-0",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a2",
+    "inputEntryId": "user-turn-00000000-0000-4000-8000-0000000000a2-1",
+    "createdAt": 1791966015590,
+    "generationStatus": "completed",
+    "type": "reasoning",
+    "text": "The read was refused. Say so."
+  },
+  {
+    "id": "assistant-00000000-0000-4000-8000-0000000000c3",
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "turnId": "turn-00000000-0000-4000-8000-0000000000a2",
+    "inputEntryId": "user-turn-00000000-0000-4000-8000-0000000000a2-1",
+    "createdAt": 1791966015596,
+    "generationStatus": "completed",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "The read did not work: the call on `<OUTSIDE>\\secret.txt` was refused (`tool_denied`), so I cannot tell you the word in it."
+      }
+    ]
+  }
+]

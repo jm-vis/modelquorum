@@ -1,0 +1,30 @@
+# dependencies and tool output
+node_modules/
+*.log
+npm-debug.log*
+
+# generated, never committed
+_derived/
+_graph_code_modelquorum/
+_graph_code_modelquorum_*/
+
+# secrets never enter the repository
+.env
+.env.*
+!.env.example
+
+# review material for design decisions stays local; the chosen assets are committed under docs/assets/
+docs/assets/mockups/
+
+# handoff envelopes and answers of `modelquorum ask --handoff` (Codex hook), local only
+.modelquorum-handoff/
+
+# local safety net for deletes (a developer-machine hook, not part of the repository)
+.trash/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

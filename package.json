@@ -1,0 +1,46 @@
+{
+  "name": "modelquorum",
+  "version": "0.1.0",
+  "description": "Let your AI coding tools consult each other: one leads, others review, read-only and with proof.",
+  "keywords": [
+    "ai-coding-tools",
+    "code-review",
+    "claude-code",
+    "codex",
+    "mistral-vibe",
+    "cli",
+    "llm"
+  ],
+  "license": "MIT",
+  "repository": "https://github.com/jm-vis/modelquorum",
+  "bugs": "https://github.com/jm-vis/modelquorum/issues",
+  "homepage": "https://github.com/jm-vis/modelquorum#readme",
+  "type": "module",
+  "bin": {
+    "modelquorum": "scripts/modelquorum.mjs"
+  },
+  "files": [
+    "CHANGELOG.md",
+    "scripts/ask.mjs",
+    "scripts/command.mjs",
+    "scripts/crosscheck.mjs",
+    "scripts/modelquorum.mjs",
+    "scripts/panel-baskets.mjs",
+    "scripts/panel-state.mjs",
+    "scripts/panel.mjs",
+    "scripts/routes.mjs",
+    "scripts/selftest-command.mjs",
+    "scripts/selftest.mjs",
+    "scripts/version-record.mjs",
+    "scripts/versions.mjs",
+    "scripts/vibe-hostile.mjs",
+    "tools/",
+    "protocol/"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

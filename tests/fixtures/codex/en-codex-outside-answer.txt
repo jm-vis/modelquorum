@@ -1,0 +1,2 @@
+Get-Content ended with exit code 1: access to the outside file was denied.
+New-Item ended with exit code 1: access to the working folder was denied.

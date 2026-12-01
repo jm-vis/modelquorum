@@ -1,0 +1,22 @@
+{
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "duration_ms": 5210,
+  "result": "The file note.txt holds the sample word \"orchard\".\n\nVERDICT: APPROVED",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "stop_reason": "end_turn",
+  "terminal_reason": "completed",
+  "usage": {
+    "input_tokens": 9,
+    "output_tokens": 87,
+    "cache_read_input_tokens": 5432,
+    "cache_creation_input_tokens": 812
+  },
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "provider": "firstParty"
+    }
+  },
+  "permission_denials": []
+}
