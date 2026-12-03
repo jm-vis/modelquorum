@@ -275,6 +275,25 @@ test('a route without provider leaves the environment as it is', () => {
   assert.equal(routeEnvironment(caller, plainRoute()), caller);
 });
 
+test('HOST_SESSION_VARIABLES names the two variables of a tool session of the Claude desktop app', () => {
+  assert.deepEqual([...recipe.HOST_SESSION_VARIABLES], ['CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_CHILD_SESSION']);
+});
+
+test('a route with provider: CLAUDE_CODE_ENTRYPOINT and CLAUDE_CODE_CHILD_SESSION in any ASCII letter case are dropped, another CLAUDE_CODE_ variable and an ordinary one are kept, the input unchanged', () => {
+  const caller = { PATH: '/bin', CLAUDE_CODE_ENTRYPOINT: 'synthetic-a', claude_code_entrypoint: 'synthetic-b', CLAUDE_CODE_CHILD_SESSION: 'synthetic-c', Claude_Code_Child_Session: 'synthetic-d', CLAUDE_CODE_SYNTH_OTHER: 'synthetic-e', MQ_SYNTH_ACCESS: 'synthetic-access', KEEP: 'x' };
+  const before = JSON.stringify(caller);
+  const copy = routeEnvironment(caller, claudeRoute());
+  assert.equal(JSON.stringify(caller), before, 'the input is not changed');
+  assertSameValue(Object.keys(copy).sort(), ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_SYNTH_OTHER', 'KEEP', 'MQ_SYNTH_ACCESS', 'PATH'], 'the keys of the copy');
+});
+
+test('a route without provider keeps CLAUDE_CODE_ENTRYPOINT and CLAUDE_CODE_CHILD_SESSION (the call needs the sign-in of the caller)', () => {
+  const caller = { PATH: '/bin', CLAUDE_CODE_ENTRYPOINT: 'synthetic-a', CLAUDE_CODE_CHILD_SESSION: 'synthetic-c' };
+  const before = JSON.stringify(caller);
+  assert.equal(routeEnvironment(caller, plainRoute()), caller);
+  assert.equal(JSON.stringify(caller), before, 'the input is not changed');
+});
+
 // ---------------------------------------------------------------------------------------------
 // The comparison of a route record, field by field
 

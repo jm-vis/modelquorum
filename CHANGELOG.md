@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The `version` in `package.json` is the single source.
 
+## [0.1.1] - 2026-12-02
+
+### Fixed
+
+- Provider routes started from inside a Claude desktop app session: a route with `provider` now
+  also takes `CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_CHILD_SESSION` out of the environment copy
+  of its call, so the guest sends the access value of the route. Routes without `provider` and calls
+  without a route keep the environment of the caller as before.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

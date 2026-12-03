@@ -193,8 +193,8 @@ test('a route with provider: the stand-in, started from the search path, gets ad
   const marks = rig.marks();
   const guest = marks.filter((mark) => mark.start === 'guest');
   assert.equal(guest.length, 1);
-  assert.deepEqual(guest[0], { start: 'guest', address: 'equal', access: 'equal', api_key: 'absent', address_keys: 1, access_keys: 1, quiet: 'set', model: 'equal' });
-  for (const mark of marks.filter((entry) => entry.start === 'version')) assert.deepEqual(mark, { start: 'version', address: 'equal', access: 'equal', api_key: 'absent', address_keys: 1, access_keys: 1, quiet: 'set' });
+  assert.deepEqual(guest[0], { start: 'guest', address: 'equal', access: 'equal', api_key: 'absent', address_keys: 1, access_keys: 1, quiet: 'set', entrypoint: 'absent', child_session: 'absent', kept: 'absent', model: 'equal' });
+  for (const mark of marks.filter((entry) => entry.start === 'version')) assert.deepEqual(mark, { start: 'version', address: 'equal', access: 'equal', api_key: 'absent', address_keys: 1, access_keys: 1, quiet: 'set', entrypoint: 'absent', child_session: 'absent', kept: 'absent' });
   assert.equal(JSON.stringify(env), callerBefore, 'the environment of the caller is unchanged');
   const processAfter = names.map((name) => [name, Object.hasOwn(process.env, name), process.env[name]]);
   assert.ok(JSON.stringify(processAfter) === JSON.stringify(processBefore), 'process.env is unchanged');
@@ -207,6 +207,70 @@ test('a route without provider hands the environment of the caller on as it is (
   const guest = rig.marks().find((mark) => mark.start === 'guest');
   assert.equal(guest.address, 'missing');
   assert.equal(guest.api_key, 'present', 'without provider nothing is taken out');
+}));
+
+// The two variables a tool session of the Claude desktop app sets (HOST_SESSION_VARIABLES): with
+// them the guest would send the sign-in of the session instead of the access value of the route.
+// The values are synthetic; the stand-in reports presence only.
+const HOST_SESSION = Object.freeze({ CLAUDE_CODE_ENTRYPOINT: 'synthetic-a', claude_code_entrypoint: 'synthetic-b', Claude_Code_Child_Session: 'synthetic-c', CLAUDE_CODE_SYNTH_OTHER: 'synthetic-d' });
+const hostMarks = (marks) => marks.map((mark) => ({ start: mark.start, entrypoint: mark.entrypoint, child_session: mark.child_session, kept: mark.kept }));
+
+test('ask, a route with provider: CLAUDE_CODE_ENTRYPOINT and CLAUDE_CODE_CHILD_SESSION in any letter case do not reach the version start or the guest, another CLAUDE_CODE_ variable does; the environment of the caller is unchanged', withRig(async (rig) => {
+  rig.record({ local: recordOf(LOCAL) });
+  const env = rig.env(HOST_SESSION);
+  const callerBefore = JSON.stringify(env);
+  const r = await ask(rig, routeArgs(rig), { env });
+  assert.equal(r.exit, 0, r.lines.join('\n'));
+  const marks = hostMarks(rig.marks());
+  assert.deepEqual(marks.map((mark) => mark.start).sort(), ['guest', 'version', 'version'], 'one guest start, two version starts');
+  for (const mark of marks) assert.deepEqual(mark, { start: mark.start, entrypoint: 'absent', child_session: 'absent', kept: 'present' });
+  assert.equal(JSON.stringify(env), callerBefore, 'the environment of the caller is unchanged');
+}));
+
+test('ask, a route without provider: CLAUDE_CODE_ENTRYPOINT and CLAUDE_CODE_CHILD_SESSION reach the guest (the call needs the sign-in of the caller)', withRig(async (rig) => {
+  rig.record({ plain: recordOf(PLAIN) });
+  const env = rig.env(HOST_SESSION);
+  const callerBefore = JSON.stringify(env);
+  const r = await ask(rig, routeArgs(rig, 'plain'), { env });
+  assert.equal(r.exit, 0, r.lines.join('\n'));
+  const guest = rig.marks().find((mark) => mark.start === 'guest');
+  assert.deepEqual({ entrypoint: guest.entrypoint, child_session: guest.child_session, kept: guest.kept }, { entrypoint: 'present', child_session: 'present', kept: 'present' });
+  assert.equal(JSON.stringify(env), callerBefore, 'the environment of the caller is unchanged');
+}));
+
+test('ask without a route: CLAUDE_CODE_ENTRYPOINT and CLAUDE_CODE_CHILD_SESSION reach the guest', withRig(async (rig) => {
+  const env = rig.env(HOST_SESSION);
+  const callerBefore = JSON.stringify(env);
+  const r = await ask(rig, ['--model', 'model-a'], { env });
+  assert.equal(r.exit, 0, r.lines.join('\n'));
+  const guest = rig.marks().find((mark) => mark.start === 'guest');
+  assert.deepEqual({ entrypoint: guest.entrypoint, child_session: guest.child_session, kept: guest.kept }, { entrypoint: 'present', child_session: 'present', kept: 'present' });
+  assert.equal(JSON.stringify(env), callerBefore, 'the environment of the caller is unchanged');
+}));
+
+test('selftest --route, a route with provider: CLAUDE_CODE_ENTRYPOINT and CLAUDE_CODE_CHILD_SESSION do not reach the guest, another CLAUDE_CODE_ variable does; the environment of the caller is unchanged', withRig(async (rig) => {
+  rig.output(approvedOutput('I read: @FILE@\n\nVERDICT: APPROVED'));
+  const env = rig.env({ ...HOST_SESSION, MQ_ROUTE_READ: 'note.txt' });
+  const callerBefore = JSON.stringify(env);
+  const r = await selftest(rig, ['--route', 'local', '--routes', rig.files.routes, '--state', rig.files.state], { env });
+  assert.equal(r.exit, 0, r.lines.join('\n'));
+  const marks = rig.marks();
+  assert.ok(marks.some((mark) => mark.start === 'guest'), 'the guest ran');
+  assert.ok(marks.every((mark) => mark.entrypoint === 'absent' && mark.child_session === 'absent' && mark.kept === 'present'), JSON.stringify(hostMarks(marks)));
+  assert.equal(JSON.stringify(env), callerBefore, 'the environment of the caller is unchanged');
+}));
+
+test('panel, a seat through a route with provider: CLAUDE_CODE_ENTRYPOINT and CLAUDE_CODE_CHILD_SESSION do not reach the guest, another CLAUDE_CODE_ variable does; the environment of the caller is unchanged', withRig(async (rig) => {
+  rig.record({ local: recordOf(LOCAL) });
+  const env = rig.env(HOST_SESSION);
+  const callerBefore = JSON.stringify(env);
+  const r = await panel(rig, [{ id: 'a', tool: 'claude', role: 'voting', route: 'local' }], { env });
+  assert.equal(r.exit, 0, r.lines.join('\n'));
+  assert.equal(r.guest, 1);
+  const marks = rig.marks();
+  assert.ok(marks.some((mark) => mark.start === 'guest'), 'the guest ran');
+  assert.ok(marks.every((mark) => mark.entrypoint === 'absent' && mark.child_session === 'absent' && mark.kept === 'present'), JSON.stringify(hostMarks(marks)));
+  assert.equal(JSON.stringify(env), callerBefore, 'the environment of the caller is unchanged');
 }));
 
 // ---------------------------------------------------------------------------------------------

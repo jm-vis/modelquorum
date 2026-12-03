@@ -32,6 +32,14 @@ export const PROVIDER_VARIABLES = Object.freeze(['ANTHROPIC_BASE_URL', 'ANTHROPI
 export const CLEARED_VARIABLES = Object.freeze(['ANTHROPIC_API_KEY']);
 
 /**
+ * The two variables a route with `provider` takes out of that copy too: a tool session of the
+ * Claude desktop app sets them, and with them the guest would send the session's own sign-in instead
+ * of the access value of the route (measured 2026-12-02, Claude Code 2.1.333). A call without
+ * `provider` keeps them, since it needs the sign-in of the caller.
+ */
+export const HOST_SESSION_VARIABLES = Object.freeze(['CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_CHILD_SESSION']);
+
+/**
  * Build the call for a validated request (the `request` of a successful `validateRequest`).
  * @param {{request: object, root: string, maxTurns: number, model?: string, sessionId?: string}} input
  *   `root`: canonical workspace root; paths are listed relative to it (the guest runs there).

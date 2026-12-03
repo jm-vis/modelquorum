@@ -25,7 +25,7 @@
 
 import { MAX_REQUEST_BYTES, RESERVED_KEYS, TOOLS } from '../protocol/contract.mjs';
 import { parseStrictJson, StrictJsonError } from '../protocol/strict-json.mjs';
-import { CLEARED_VARIABLES, PROVIDER_VARIABLES } from '../tools/claude/recipe.mjs';
+import { CLEARED_VARIABLES, HOST_SESSION_VARIABLES, PROVIDER_VARIABLES } from '../tools/claude/recipe.mjs';
 import { decodeStrict, readBoundedFile } from '../tools/codex/session.mjs';
 import { copyEnvironment, isPlainObject, ownField } from '../tools/shared/objects.mjs';
 import { PLAIN_TOKEN } from '../tools/shared/recipe.mjs';
@@ -187,7 +187,7 @@ export function readRoutesFile(file, option = '--routes') {
 const asciiUpper = (text) => text.replace(/[a-z]/g, (c) => c.toUpperCase());
 
 /** The names a route with `provider` takes out of the copy first, in any ASCII letter case. */
-const DROPPED_NAMES = new Set([...PROVIDER_VARIABLES, ...CLEARED_VARIABLES].map(asciiUpper));
+const DROPPED_NAMES = new Set([...PROVIDER_VARIABLES, ...CLEARED_VARIABLES, ...HOST_SESSION_VARIABLES].map(asciiUpper));
 
 /** The value of the variable `name` of the caller, by its exact name, or undefined. */
 export const credentialOf = (env, name) => {
@@ -198,9 +198,10 @@ export const credentialOf = (env, name) => {
 /**
  * The environment of a call through `route`: without `provider` the environment of the caller as
  * it is. With `provider` a new copy: every key that names one of the two target names of the recipe
- * (`PROVIDER_VARIABLES`) or `ANTHROPIC_API_KEY` (`CLEARED_VARIABLES`) in any ASCII letter case
- * is dropped, then the address and the access value stand there exactly once, in the spelling of the
- * recipe; every other key is kept. The input is not changed. The caller checks before that the named
+ * (`PROVIDER_VARIABLES`), `ANTHROPIC_API_KEY` (`CLEARED_VARIABLES`), `CLAUDE_CODE_ENTRYPOINT` or
+ * `CLAUDE_CODE_CHILD_SESSION` (`HOST_SESSION_VARIABLES`) in any ASCII letter case is dropped,
+ * then the address and the access value stand there exactly once, in the spelling of the recipe;
+ * every other key is kept. The input is not changed. The caller checks before that the named
  * variable is there and not empty.
  */
 export function routeEnvironment(env, route) {

@@ -4,7 +4,7 @@
 
 Let your AI coding tools consult each other: one leads, others review. Read-only, with proof.
 
-Version 0.1.0: the protocol contract and the building blocks for Claude Code, Codex and Mistral
+Version 0.1.1: the protocol contract and the building blocks for Claude Code, Codex and Mistral
 Vibe.
 
 ## Why modelquorum
@@ -722,14 +722,22 @@ entries; its size limits both.
 
 **Hand-over of the provider.** For a route with `provider`, `ask` builds a new copy of the
 environment of the caller for this call: every key that names `ANTHROPIC_BASE_URL`,
-`ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_API_KEY` in any ASCII letter case is dropped; then
-`ANTHROPIC_BASE_URL` holds `base_url` and `ANTHROPIC_AUTH_TOKEN` the value of the named variable,
-each exactly once; every other key stays, the search path too. The environment of the caller is not
+`ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_ENTRYPOINT` or
+`CLAUDE_CODE_CHILD_SESSION` in any ASCII letter case is dropped; then `ANTHROPIC_BASE_URL` holds
+`base_url` and `ANTHROPIC_AUTH_TOKEN` the value of the named variable, each exactly once; every
+other key stays, the search path too. A tool session of the Claude desktop app sets
+`CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_CHILD_SESSION`; with them the guest would send the
+session's own sign-in instead of the route's access value. The environment of the caller is not
 changed. A route without `provider` uses the environment of the caller as it is. The access value is
 never stored, printed or logged; a diagnostic names only the field `credential_env`, never the
-variable name or the value. The two names were confirmed for local Ollama in a raw run (Claude Code
-2.1.332); on 2026-11-30 the raw runs through the hosted providers OpenRouter and Requesty were
-green as well. These runs are measurement evidence and write no route record.
+variable name or the value. `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` were confirmed for
+local Ollama in a raw run (Claude Code 2.1.332); on 2026-11-30 the raw runs through the hosted
+providers OpenRouter and Requesty were green as well. These runs are measurement evidence and write
+no route record. On 2026-12-02 a Requesty route ran green through the package from a terminal
+(`selftest --route`). From a tool session of the Claude desktop app the same route failed with
+`CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_CHILD_SESSION` present and ran green through `panel` once
+they were absent from the environment of the call; the hand-over now takes these two out itself,
+which the tests check with a stand-in.
 
 **Order of the checks of `ask`, each a usage error (exit 2) before the guest starts.** (1) The option forms:
 `--route` with `--fallback`, either with `--model`, and `--routes` or `--state` without either; both

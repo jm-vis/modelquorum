@@ -12,6 +12,9 @@
 //   address_keys the number of keys that name ANTHROPIC_BASE_URL in any ASCII letter case
 //   access_keys  the number of keys that name ANTHROPIC_AUTH_TOKEN in any ASCII letter case
 //   quiet        `set` when the four quiet switches of the Claude block are `1`, else `not set`
+//   entrypoint   `present` or `absent`: a key CLAUDE_CODE_ENTRYPOINT in any ASCII letter case
+//   child_session `present` or `absent`: a key CLAUDE_CODE_CHILD_SESSION in any ASCII letter case
+//   kept         `present` or `absent`: a key CLAUDE_CODE_SYNTH_OTHER in any ASCII letter case
 //   model        guest run only: `equal`, `unequal` or `missing`: the one argument after `--model`
 //                against MQ_ROUTE_EXPECT_MODEL
 //
@@ -35,7 +38,8 @@ const ACCESS = 'ANTHROPIC_AUTH_TOKEN';
 const SWITCHES = ['CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_TELEMETRY', 'DISABLE_ERROR_REPORTING', 'DISABLE_AUTOUPDATER'];
 const upper = (text) => text.replace(/[a-z]/g, (c) => c.toUpperCase());
 const keysNaming = (name) => Object.keys(env).filter((key) => upper(key) === name).length;
-const compare = (value, expected) => (value === undefined ? 'missing' : value === expected ? 'equal' : 'unequal');
+const presence = (name) => (keysNaming(name) > 0 ? 'present' : 'absent');
+const compare =(value, expected) => (value === undefined ? 'missing' : value === expected ? 'equal' : 'unequal');
 
 function mark(start) {
   if (!env.MQ_ROUTE_MARKER) return;
@@ -47,6 +51,9 @@ function mark(start) {
     address_keys: keysNaming(ADDRESS),
     access_keys: keysNaming(ACCESS),
     quiet: SWITCHES.every((name) => env[name] === '1') ? 'set' : 'not set',
+    entrypoint: presence('CLAUDE_CODE_ENTRYPOINT'),
+    child_session: presence('CLAUDE_CODE_CHILD_SESSION'),
+    kept: presence('CLAUDE_CODE_SYNTH_OTHER'),
   };
   if (start === 'guest') {
     const at = argv.indexOf('--model');
