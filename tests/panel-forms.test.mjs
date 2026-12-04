@@ -325,7 +325,10 @@ lineupRefusal('thinking empty is refused', seatOf({ tool: 'codex', thinking: '' 
 lineupRefusal('model of the wrong type (number)', seatOf({ model: 5 }), 'seats[0].model', 'must be a string');
 lineupRefusal('thinking of the wrong type (number)', seatOf({ tool: 'codex', thinking: 5 }), 'seats[0].thinking', 'must be a string');
 accepted('vibe without model is accepted: the seat runs ask without --model, so the Vibe call takes the default model of its recipe', seatOf({ tool: 'vibe' }), (check) => assert.equal(check.seats[0].args.includes('--model'), false));
-lineupRefusal('thinking with claude is refused', seatOf({ thinking: 'high' }), 'seats[0].thinking', 'only with tool vibe or codex');
+for (const level of ['low', 'medium', 'high', 'xhigh', 'max']) {
+  accepted(`claude thinking ${level} is accepted and passed as --thinking`, seatOf({ thinking: level }), (check) => assert.equal(argValue(check.seats[0].args, '--thinking'), level));
+}
+lineupRefusal('claude thinking outside the five levels is refused', seatOf({ thinking: 'quatsch' }), 'seats[0].thinking', 'for claude only low, medium, high, xhigh or max');
 lineupRefusal('codex thinking low is refused', seatOf({ tool: 'codex', thinking: 'low' }), 'seats[0].thinking', 'for codex only medium or high');
 for (const level of ['medium', 'high']) accepted(`codex thinking ${level} is accepted`, seatOf({ tool: 'codex', thinking: level }));
 

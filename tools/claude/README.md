@@ -62,7 +62,7 @@ before step 6.
 | 3 | The root must be a path of the caller: absolute and equal to `path.resolve` of it. The link rule: every request path below the canonical root (or below the root as given) is walked from the canonical root segment by segment with `lstat`; a link (on Windows also a junction) is refused, never followed. Then the request file is validated (`validateRequest`). | `error` `request refused: root: workspace root must be an absolute path in normal form`; `request refused: paths[<i>]: passes through a link of the reviewed folder; links are not followed, name the real path` (or `... cannot be checked for links of the reviewed folder`); `request refused: <field>: <reason>`; nothing starts |
 | 4 | The program is resolved. Per absolute search path directory whose canonical path lies outside the canonical workspace root, the candidates are tried in order: (a) `claude.exe` (Windows) or `claude` (elsewhere); (b) Windows only: when `claude.cmd` exists, the program at the fixed install location beside it (below). The content of the wrapper is never read. A candidate counts only as an existing file whose canonical path lies outside the root; for (b) the canonical path of `claude.cmd` itself must lie outside the root too. A refused candidate moves on to the next candidate. Relative entries are skipped. The returned program path is canonical. | `skipped` `claude not found on the search path`, or `command wrapper found, program not at the measured install location` |
 | 5 | The argument list is built. The start check runs on the effective list (leading program arguments and arguments) at the start boundary of step 6, before any process of the tool starts, also before the version read. | `error` with the recipe or start-check reason; no guest start, no version start |
-| 6 | The guest starts. The guest start counter rises by one here and only here. Time limit = remaining time of the deadline; the abort signal is honored, including the forced termination after the grace period. | |
+| 6 | The guest starts. The guest start counter rises by one here and only here. Time limit = remaining time of the deadline; the abort signal is honored, including the forced termination after the grace period. When the argument list carries a thinking level (`--effort`), the environment copy of the guest has no `CLAUDE_CODE_EFFORT_LEVEL` in any letter case. | |
 | 7 | A run ended by the caller, by the deadline or by a failed spawn has no verdict, whatever output exists; a run without an exit code neither (`guest ended without an exit code`). The abort is heard by a listener and by reading the signal every 50 ms, so an earlier listener that stops the event does not hide it. An output that is not valid UTF-8 or was cut at the capture limit has no verdict either. | `error` with the observed reason; `error` `output is not valid UTF-8`; `error` `the output is not complete` |
 | 8 | Only after a guest run that ended normally: the version is read from the same resolved program (`--version`), with the remaining time and the same abort signal. This start has its own counter. | caller abort or deadline during the read: `error` with the observed reason (never `version not readable`); version unreadable for another reason (also a version output that is not valid UTF-8 or was cut at the capture limit): the proof carries no version |
 | 9 | Evaluation: proof from the run metadata, answer from `result`, protocol check. Immediately before the return the same deadline and the abort signal are checked again. | the protocol state; without a version `no_answer`; deadline passed or aborted: `error` `time limit reached, no verdict` or `guest ended by the caller, no verdict` (output kept) |
@@ -85,7 +85,7 @@ from `usage.cache_creation_input_tokens`. A field the output does not carry is l
 
 The command that is built (arguments are a list, the request text goes to stdin):
 
-    claude -p --restricted --strict-mcp-config --tools Read --model <model> --output-format json --max-turns <n> [--resume <session id>]
+    claude -p --restricted --strict-mcp-config --tools Read --model <model> --output-format json --max-turns <n> [--resume <session id> | --effort <level>]
 
 - `--restricted`, `--strict-mcp-config` and `--tools Read` are always passed. `--model` is always
   passed explicitly.
@@ -102,6 +102,16 @@ The command that is built (arguments are a list, the request text goes to stdin)
   (`modelUsage`), and the call does not compare it with the requested name or alias.
 - **Session:** `review` and `second_opinion` start a fresh session. `plan_discussion` continues
   with `--resume <session id>` when the session reference of the previous round is passed in.
+- **Thinking level:** the option `thinking` (`--thinking <level>` of `modelquorum ask`) takes one
+  of `THINKING_LEVELS` in `recipe.mjs`: `low`, `medium`, `high`, `xhigh`, `max`, the five levels
+  Claude Code names as valid. The recipe adds `--effort <level>` at the end of the argument list of a
+  new session; a resumed session gets no level. Without the option nothing is added, so the
+  argument list stays as it was. Any other value is refused (`thinking level must be one of low,
+  medium, high, xhigh, max`) and nothing starts. With a level, the call takes
+  `CLAUDE_CODE_EFFORT_LEVEL` (`EFFORT_VARIABLE`) out of the environment copy of the guest, in any
+  letter case, because Claude Code lets that variable take precedence over `--effort`; the
+  environment of the caller stays as it is. A level is not passed through a route of
+  `modelquorum ask`.
 - **Plain question:** a `plain_question` request starts a fresh session like `second_opinion`; the
   request text is the question of the request unchanged, without frame, path list and rubric
   (`protocol/README.md`, "Plain question"). On success, the state is `answered`,
@@ -112,7 +122,8 @@ The command that is built (arguments are a list, the request text goes to stdin)
   `--tools`. Blocked: any other tool in either flag, a missing `--restricted`, `--strict-mcp-config`, tool permission or model, the
   flags that skip permission checks (`--dangerously-skip-permissions`,
   `--allow-dangerously-skip-permissions`, `--permission-mode`) and any flag the recipe does not
-  use. `--max-turns` must be present once with a positive whole number in plain digits. The
+  use. `--max-turns` must be present once with a positive whole number in plain digits. `--effort`
+  may be present at most once, with one of the five levels, and never together with `--resume`. The
   arguments that come before the checked list (the script path of a program started through an
   interpreter) must not start with `-`. A blocked start gives the state `error` and no process
   starts.
@@ -201,8 +212,9 @@ The command that is built (arguments are a list, the request text goes to stdin)
 Any own key not in this table is refused (`unknown option`), including `program` and `version`,
 also as a non-enumerable or symbol key. Each option is read exactly once. All refusals happen
 before any process start, in the order of the call path: `env` at step 1, `timeoutMs` and
-`signal` at step 2, `requestText` and `root` at step 3, `model`, `sessionId` and `maxTurns` at
-step 5, after the tool is resolved (with the tool unreachable the call is `skipped` first).
+`signal` at step 2, `requestText` and `root` at step 3, `model`, `sessionId`, `maxTurns` and
+`thinking` at step 5, after the tool is resolved (with the tool unreachable the call is `skipped`
+first).
 
 | Option | Missing | Wrong type | Empty text |
 |---|---|---|---|
@@ -211,6 +223,7 @@ step 5, after the tool is resolved (with the tool unreachable the call is `skipp
 | `model` | default `claude-fable-5-2` | `model must be a plain name` | same |
 | `sessionId` | fresh session | `session reference must be a plain token` (plan discussion only; ignored for other types) | same |
 | `maxTurns` | `max turns must be a positive whole number` | same | same |
+| `thinking` | no `--effort` | `thinking level must be one of low, medium, high, xhigh, max` | same |
 | `env` | the running process's environment | `environment invalid` | same |
 | `timeoutMs` | `time limit missing or invalid` | same | same |
 | `signal` | none | `abort signal invalid` | same |
@@ -245,6 +258,11 @@ stdin.
 - 2026-11-20, 2.1.319: the tool's help lists no price limit option (checked 2026-11-20, version
   2.1.319), so the recipe has none; the limits it carries are the turn limit and the caller's
   time limit. Cost is reported afterwards in `total_cost_usd`.
+- 2026-12-04, 2.1.333: the call above with `--effort low` and with `--effort high` ran with exit
+  code 0 and the expected answer. An unknown value gave a warning on stderr that names `low`,
+  `medium`, `high`, `xhigh` and `max` as valid, and the run went on at the default level; so the
+  recipe passes only these five. The applied level appears neither in the JSON output nor in the
+  `stream-json` output nor in the session file, so `run.thinking_effective` stays `not_supported`.
 
 ## Cost
 

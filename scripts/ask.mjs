@@ -47,6 +47,7 @@ import path from 'node:path';
 import { FINDING_LEVELS, MAX_REQUEST_BYTES, PROOF_FIELDS, REQUEST_REQUIRED_FIELDS, REQUEST_TYPES, RESERVED_KEYS, RESULT_STATES, REVIEW_RUBRIC, TOOLS, USAGE_FIELDS, VERDICT_APPROVED, VERDICT_REQUEST_STATES } from '../protocol/contract.mjs';
 import { parseStrictJson, StrictJsonError } from '../protocol/strict-json.mjs';
 import { ANSWERED_REASON, checkAnswer } from '../protocol/validate.mjs';
+import { THINKING_LEVELS as CLAUDE_LEVELS } from '../tools/claude/recipe.mjs';
 import { THINKING_LEVELS as CODEX_LEVELS } from '../tools/codex/recipe.mjs';
 import { decodeStrict, readBoundedFile, THREAD_ID } from '../tools/codex/session.mjs';
 import { isPlainObject, ownField } from '../tools/shared/objects.mjs';
@@ -599,7 +600,10 @@ export function callOptionsFor({ tool, type, options, text, root, env }) {
   const maxTurns = options['--max-turns'];
   const thinking = options['--thinking'];
   if (tool === 'codex' && maxTurns !== undefined) return usageError('--max-turns', 'not an option for codex (its building block has no turn limit)');
-  if (tool === 'claude' && thinking !== undefined) return usageError('--thinking', 'only with tool vibe or codex');
+  // For Claude Code exactly the five levels its recipe passes (`tools/claude/recipe.mjs`
+  // `THINKING_LEVELS`), and only without a route: the level is not passed over routes.
+  if (tool === 'claude' && thinking !== undefined && !CLAUDE_LEVELS.includes(thinking)) return usageError('--thinking', `for claude only ${CLAUDE_LEVELS.slice(0, -1).join(', ')} or ${CLAUDE_LEVELS.at(-1)}`);
+  if (tool === 'claude' && thinking !== undefined && (options['--route'] !== undefined || options['--fallback'] !== undefined)) return usageError('--thinking', 'for claude not with --route or --fallback');
   // For Codex exactly the two levels its recipe passes (`tools/codex/recipe.mjs` `THINKING_LEVELS`).
   if (tool === 'codex' && thinking !== undefined && !CODEX_LEVELS.includes(thinking)) return usageError('--thinking', `for codex only ${CODEX_LEVELS.join(' or ')}`);
   if (session !== undefined && type !== 'plan_discussion') return usageError('--session', 'only with a plan_discussion request');
@@ -757,7 +761,7 @@ export function runBlock({ startedAt, endedAt, tool, model, thinking, proven, pr
     model_reported: fromGuest(() => ownField(proof, 'model'), (value) => typeof value === 'string' && value.trim() !== ''),
     route_provider: extra('route_provider'),
     model_provider: none('not_supported'),
-    thinking_requested: tool !== 'vibe' && tool !== 'codex' ? none('not_supported') : thinking === undefined ? none('not_requested') : observed(thinking),
+    thinking_requested: tool !== 'vibe' && tool !== 'codex' && tool !== 'claude' ? none('not_supported') : thinking === undefined ? none('not_requested') : observed(thinking),
     thinking_effective: extra('thinking_effective'),
     input_tokens: fromGuest(usage('input_tokens'), runCountValid),
     output_tokens: fromGuest(usage('output_tokens'), runCountValid),

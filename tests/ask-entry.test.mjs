@@ -79,7 +79,7 @@ const CLAUDE_RUN_LINES = Object.freeze(runLines([
   ['model_reported', 'observed', 'claude-sonnet-5-5'],
   ['route_provider', 'observed', 'firstParty'],
   ['model_provider', 'not_supported', null],
-  ['thinking_requested', 'not_supported', null],
+  ['thinking_requested', 'not_requested', null],
   ['thinking_effective', 'not_supported', null],
   ['input_tokens', 'observed', 9],
   ['output_tokens', 'observed', 87],
@@ -1893,17 +1893,15 @@ test('helpers: listDifference checks that both are lists, the lengths before any
   assert.throws(() => assertSameList([undefined], [], 'stderr'), (error) => error.message === 'stderr: lengths 1 and 0');
 });
 
-test('ask thinking: with claude --thinking is exit 2 `--thinking: only with tool vibe or codex`, nothing starts (with and without --json); codex takes it (tests/ask-answer.test.mjs)', () =>
+test('ask thinking: claude takes --thinking high (with and without --json): one call with the option thinking, one guest start, no error output (the argument list: tests/ask-answer.test.mjs)', () =>
   withClaude(async ({ ws, files, env, paths }) => {
-    for (const tool of ['claude']) {
-      for (const json of [false, true]) {
-        const c = counted(paths);
-        const r = await ask(['--request', files.request(validRequest({ tool })), '--root', ws.root, '--thinking', 'high', ...(json ? ['--json'] : [])], { callPaths: c.callPaths, env });
-        assert.equal(r.exit, 2, tool);
-        assertSameList(r.lines, [askModule.ASK_USAGE, 'usage error: --thinking: only with tool vibe or codex'], `stdout, ${tool}, json ${json}`);
-        assertSameList(r.errors, [], `stderr, ${tool}, json ${json}`);
-        assert.equal(c.total() + c.starts(), 0, `nothing starts: ${tool}`);
-      }
+    for (const json of [false, true]) {
+      const c = counted(paths);
+      const r = await ask(['--request', files.request(validRequest({ tool: 'claude' })), '--root', ws.root, '--thinking', 'high', ...(json ? ['--json'] : [])], { callPaths: c.callPaths, env });
+      assert.equal(r.exit, RESULT_STATES.approved, `json ${json}`);
+      assertSameList(r.errors, [], `stderr, json ${json}`);
+      assert.equal(c.calls.claude, 1, `one call, json ${json}`);
+      assert.equal(c.seen.claude.thinking, 'high', `the option thinking reaches the call, json ${json}`);
     }
   }));
 
@@ -2183,7 +2181,7 @@ const CLAUDE_RUN = Object.freeze({
   model_reported: observedValue('claude-sonnet-5-5'),
   route_provider: observedValue('firstParty'),
   model_provider: noValue('not_supported'),
-  thinking_requested: noValue('not_supported'),
+  thinking_requested: noValue('not_requested'),
   thinking_effective: noValue('not_supported'),
   input_tokens: observedValue(9),
   output_tokens: observedValue(87),
@@ -2385,7 +2383,7 @@ test('finding id: two findings with different ids give no note duplicate_finding
     assert.ok(!value.findings.notes.includes('duplicate_finding_id'), 'no note');
   }, { output: derive((o) => { o.result = REVISE_ANSWER; }) }));
 
-test('run block: Claude with a proven record: every key in their fixed order, each value {state, value}, the values of the recording (route_provider, both cache fields) and not_supported for model_provider and the two thinking keys; the fourteen run lines in text', () =>
+test('run block: Claude with a proven record: every key in their fixed order, each value {state, value}, the values of the recording (route_provider, both cache fields) not_supported for model_provider and thinking_effective, not_requested for thinking_requested; the fourteen run lines in text', () =>
   withClaude(async ({ ws, files, env, paths }) => {
     const req = files.request(claudeRequest());
     const value = JSON.parse((await ask(['--request', req, '--root', ws.root, '--json'], { callPaths: counted(paths).callPaths, env })).lines[0]);
@@ -2464,7 +2462,7 @@ test('run block: Vibe route_provider is config.models[config.active_model].provi
     }
   }));
 
-test('run block: model_requested is the option --model for each tool and each state (proven, skipped, an exception), without it not_requested; thinking_requested is not_supported for Claude and not_requested for Codex and Vibe', () =>
+test('run block: model_requested is the option --model for each tool and each state (proven, skipped, an exception), without it not_requested; thinking_requested is not_requested for Claude, Codex and Vibe', () =>
   withClaude(async ({ ws, files, env, paths }) => {
     const skipped = async () => ({ state: 'skipped', exit: 13, reason: 'stand-in skipped' });
     const failing = async () => { throw new Error('stand-in failure'); };
@@ -2475,7 +2473,7 @@ test('run block: model_requested is the option --model for each tool and each st
         assertSameValue(withModel.model_requested, observedValue('stand-in-model'), `${tool} ${label} with --model`);
         const without = JSON.parse((await ask(['--request', req, '--root', ws.root, '--json'], { callPaths: { [tool]: call }, env })).lines[0]).run;
         assertSameValue(without.model_requested, noValue('not_requested'), `${tool} ${label} without --model`);
-        assertSameValue(without.thinking_requested, noValue(tool === 'claude' ? 'not_supported' : 'not_requested'), `${tool} ${label} thinking_requested`);
+        assertSameValue(without.thinking_requested, noValue('not_requested'), `${tool} ${label} thinking_requested`);
       }
     }
     const proven = JSON.parse((await ask(['--request', files.request(claudeRequest()), '--root', ws.root, '--model', 'stand-in-model', '--json'], { callPaths: counted(paths).callPaths, env })).lines[0]);

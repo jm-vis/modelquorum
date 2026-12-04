@@ -4,7 +4,7 @@ Building block for Mistral Vibe. It has the call recipe (Mistral Vibe as a guest
 tool `read_file`). The effective boundary is the measured one: the write and shell tools stay known
 to the model and their calls are refused, and a read outside the working folder was refused in the
 measured runs (see Read set and Measured facts); it is not an absence of every other access. There
-is no host profile here: a Vibe session calls other tools by running modelquorum with its own shell
+is no host profile here: a Vibe session calls other tools by running ModelQuorum with its own shell
 tool (see Scope and open points).
 
 **Platforms, per way:**

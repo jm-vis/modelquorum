@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { RESULT_STATES } from '../protocol/contract.mjs';
-import { answerTextOf, ASK_USAGE, runAsk } from '../scripts/ask.mjs';
+import { answerTextOf, ASK_USAGE, callOptionsFor, runAsk } from '../scripts/ask.mjs';
 import { createCallPath as createClaudeCallPath } from '../tools/claude/call-path.mjs';
 import { guestStartCounter as claudeGuests, versionStartCounter as claudeVersions } from '../tools/claude/run.mjs';
 import { createCallPath as createCodexCallPath } from '../tools/codex/call-path.mjs';
@@ -70,7 +70,7 @@ async function withClaude(fn, { output = loadRecording() } = {}) {
   const standIn = makeClaudeStandIn();
   const files = makeFiles();
   try {
-    await fn({ ws, files, env: standIn.env({ output }), paths: { claude: claudeStandInPath() } });
+    await fn({ ws, files, standIn, env: standIn.env({ output }), paths: { claude: claudeStandInPath() } });
   } finally {
     files.cleanup();
     standIn.cleanup();
@@ -318,13 +318,69 @@ test('codex --thinking: another value, an empty value, a doubled option and --se
     }
   }));
 
-test('claude --thinking stays a usage error (exit 2), nothing starts', () =>
-  withClaude(async ({ ws, files, env, paths }) => {
-    const c = counted(paths);
-    const r = await ask(['--request', files.request(validRequest()), '--root', ws.root, '--thinking', 'high'], { callPaths: c.callPaths, env });
-    assertSameList(r.lines, [ASK_USAGE, 'usage error: --thinking: only with tool vibe or codex'], 'the two lines');
-    assert.equal(c.total() + c.starts(), 0);
+// ---------------------------------------------------------------------------------------------
+// The thinking level of Claude Code through ask
+
+const CLAUDE_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const CLAUDE_BASE_ARGS = ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'claude-fable-5-2', '--output-format', 'json', '--max-turns', '20'];
+
+test('claude without --thinking: the effective argument list is character for character the list of 0.2.0; each of the five levels adds --effort <level> and the line of the requested level', () =>
+  withClaude(async ({ ws, files, env, paths, standIn }) => {
+    const req = files.request(validRequest());
+    const plain = await ask(['--request', req, '--root', ws.root], { callPaths: counted(paths).callPaths, env });
+    assert.equal(plain.exit, RESULT_STATES.approved);
+    assertSameList(standIn.readLog().argv, CLAUDE_BASE_ARGS, 'the list without --thinking');
+    assert.ok(!plain.lines.some((line) => line.startsWith('thinking: ')), 'no line of a requested level without the option');
+    for (const level of CLAUDE_LEVELS) {
+      const r = await ask(['--request', req, '--root', ws.root, '--thinking', level], { callPaths: counted(paths).callPaths, env });
+      assert.equal(r.exit, RESULT_STATES.approved, level);
+      assertSameList(standIn.readLog().argv, [...CLAUDE_BASE_ARGS, '--effort', level], `the list with --thinking ${level}`);
+      assert.ok(r.lines.includes(`thinking: requested - ${level}`), `${level}: the line of the requested level`);
+    }
   }));
+
+test('claude --thinking: a level outside the five, an empty value and --session are exit 2, nothing starts', () =>
+  withClaude(async ({ ws, files, env, paths }) => {
+    const review = files.request(validRequest());
+    const plan = files.request(validRequest({ type: 'plan_discussion' }));
+    const base = ['--root', ws.root];
+    const only = '--thinking: for claude only low, medium, high, xhigh or max';
+    const cases = [
+      [['--request', review, ...base, '--thinking', 'quatsch'], only],
+      [['--request', review, ...base, '--thinking', 'off'], only],
+      [['--request', review, ...base, '--thinking', 'High'], only],
+      [['--request', review, ...base, '--thinking', 'xhigh.'], only],
+      [['--request', review, ...base, '--thinking', ''], '--thinking: value is empty'],
+      [['--request', plan, ...base, '--thinking', 'high', '--session', 'session-from-round-one'], '--thinking: only for a new session'],
+    ];
+    for (const [index, [args, reason]] of cases.entries()) {
+      for (const json of [false, true]) {
+        const c = counted(paths);
+        const r = await ask([...args, ...(json ? ['--json'] : [])], { callPaths: c.callPaths, env });
+        assert.equal(r.exit, 2, `case ${index}, json ${json}`);
+        assertSameList(r.lines, [ASK_USAGE, `usage error: ${reason}`], `case ${index}, json ${json}`);
+        assert.equal(c.total() + c.starts(), 0, `case ${index}, json ${json}: nothing starts`);
+      }
+    }
+  }));
+
+test('callOptionsFor: --thinking with --route or --fallback is a usage error for claude only; codex and vibe with a route keep their level', () => {
+  const common = { type: 'review', text: '{}', root: '/', env: {} };
+  for (const option of ['--route', '--fallback']) {
+    assert.deepEqual(callOptionsFor({ ...common, tool: 'claude', options: { [option]: 'x', '--thinking': 'high' } }), { ok: false, option: '--thinking', reason: 'for claude not with --route or --fallback' }, `claude ${option}`);
+    const codex = callOptionsFor({ ...common, tool: 'codex', options: { [option]: 'x', '--thinking': 'high' } });
+    assert.equal(codex.ok, true, `codex ${option}`);
+    assert.equal(codex.call.thinking, 'high', `codex ${option}`);
+    const vibe = callOptionsFor({ ...common, tool: 'vibe', options: { [option]: 'x', '--thinking': 'high' } });
+    assert.equal(vibe.ok, true, `vibe ${option}`);
+    assert.equal(vibe.call.thinking, 'high', `vibe ${option}`);
+    assert.equal(callOptionsFor({ ...common, tool: 'claude', options: { [option]: 'x' } }).ok, true, `claude ${option} without --thinking`);
+  }
+  const plain = callOptionsFor({ ...common, tool: 'claude', options: { '--thinking': 'max' } });
+  assert.equal(plain.ok, true);
+  assert.equal(plain.call.thinking, 'max');
+  assert.equal(Object.hasOwn(callOptionsFor({ ...common, tool: 'claude', options: {} }).call, 'thinking'), false, 'no thinking without the option');
+});
 
 // ---------------------------------------------------------------------------------------------
 // The two thinking fields of Codex
@@ -531,8 +587,16 @@ test('codex: the result skipped (tool not reachable) carries answerOfRound false
   }
 });
 
-test('claude: both thinking fields stay not_supported', () =>
+test('claude: thinking_requested is not_requested without --thinking and observed with it; thinking_effective stays not_supported; format 6', () =>
   withClaude(async ({ ws, files, env, paths }) => {
-    const value = JSON.parse((await ask(['--request', files.request(validRequest()), '--root', ws.root, '--json'], { callPaths: counted(paths).callPaths, env })).lines[0]);
-    assertSameValue([value.run.thinking_requested, value.run.thinking_effective], [{ state: 'not_supported', value: null }, { state: 'not_supported', value: null }], 'the two fields');
+    const req = files.request(validRequest());
+    const without = JSON.parse((await ask(['--request', req, '--root', ws.root, '--json'], { callPaths: counted(paths).callPaths, env })).lines[0]);
+    assertSameValue([without.run.thinking_requested, without.run.thinking_effective], [{ state: 'not_requested', value: null }, { state: 'not_supported', value: null }], 'without --thinking');
+    assert.equal(Object.hasOwn(without, 'thinking_requested'), false, 'no top-level field without --thinking');
+    assert.equal(without.format_version, 6);
+    const withLevel = JSON.parse((await ask(['--request', req, '--root', ws.root, '--thinking', 'high', '--json'], { callPaths: counted(paths).callPaths, env })).lines[0]);
+    assertSameValue([withLevel.run.thinking_requested, withLevel.run.thinking_effective], [{ state: 'observed', value: 'high' }, { state: 'not_supported', value: null }], 'with --thinking high');
+    assert.equal(withLevel.thinking_requested, 'high');
+    assert.equal(withLevel.format_version, 6);
+    assertSameList(Object.keys(withLevel.run), Object.keys(without.run), 'the same fields of the block run');
   }));

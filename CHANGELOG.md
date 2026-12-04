@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The `version` in `package.json` is the single source.
 
+## [Unreleased]
+
+## [0.3.0] - 2026-12-04
+
+### Added
+
+- `--thinking <level>` now works with Claude Code too: `low`, `medium`, `high`, `xhigh` or `max`,
+  passed as `--effort <level>` for a new session, also for a Claude seat of `panel`. Without the
+  option the argument list for Claude Code stays as it was. With a level, the guest run gets no
+  `CLAUDE_CODE_EFFORT_LEVEL` in its environment copy, so that variable cannot override the requested level; the environment
+  of the caller stays as it is. The start check of the Claude block accepts `--effort` at most once,
+  with one of the five levels, and never together with `--resume`.
+
+### Changed
+
+- For Claude Code, `run.thinking_requested` is `observed` with the requested level, or
+  `not_requested` without the option (it was `not_supported`). `run.thinking_effective` stays
+  `not_supported`, since Claude Code does not report the applied level. The output stays format 6.
+- For Claude Code, `--thinking` together with `--route` or `--fallback` is a usage error
+  (`--thinking: for claude not with --route or --fallback`), and a level outside the five is a usage
+  error (`--thinking: for claude only low, medium, high, xhigh or max`). Codex and Mistral Vibe keep
+  their rules.
+- The documentation, the banner and the social preview write the product name as ModelQuorum; the
+  package, the command and the repository stay `modelquorum`.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

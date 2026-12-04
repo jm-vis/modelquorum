@@ -40,12 +40,31 @@ export const CLEARED_VARIABLES = Object.freeze(['ANTHROPIC_API_KEY']);
 export const HOST_SESSION_VARIABLES = Object.freeze(['CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_CHILD_SESSION']);
 
 /**
+ * The thinking levels of the caller this recipe passes to Claude Code as `--effort <level>`
+ * (`--thinking <level>` of `ask`): the five levels Claude Code names as valid (measured 2026-12-04 with
+ * Claude Code 2.1.333: `low` and `high` ran; the invalid value `quatsch` gave a warning and used
+ * the default level). Any other level is refused. There is no default: without a level the argument list carries
+ * no `--effort`.
+ */
+export const THINKING_LEVELS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
+
+/**
+ * The environment variable that takes precedence over `--effort` in Claude Code. When the argument
+ * list carries a level, the call path takes it out of the copy of the environment of that one call.
+ */
+export const EFFORT_VARIABLE = 'CLAUDE_CODE_EFFORT_LEVEL';
+
+const LEVEL_TEXT = `thinking level must be one of ${THINKING_LEVELS.join(', ')}`;
+
+/**
  * Build the call for a validated request (the `request` of a successful `validateRequest`).
- * @param {{request: object, root: string, maxTurns: number, model?: string, sessionId?: string}} input
+ * @param {{request: object, root: string, maxTurns: number, model?: string, sessionId?: string, thinking?: string}} input
  *   `root`: canonical workspace root; paths are listed relative to it (the guest runs there).
  *   `maxTurns`: turn limit set by the caller, a positive whole number, no default.
  *   `model`: model alias or name, `DEFAULT_MODEL` when not given.
  *   `sessionId`: session reference from the previous round; used only by `plan_discussion`.
+ *   `thinking`: thinking level of the caller, one of `THINKING_LEVELS`; passed as `--effort <level>`
+ *   at the end of the list. A resumed session gets no level.
  * @returns {{ok: true, args: string[], stdin: string} | {ok: false, reason: string}}
  */
 export function buildCall(input) {
@@ -55,6 +74,7 @@ export function buildCall(input) {
     const sessionId = ownField(input, 'sessionId');
     const root = ownField(input, 'root');
     const maxTurns = ownField(input, 'maxTurns');
+    const thinking = ownField(input, 'thinking');
 
     const fields = requestFields(request);
     if (fields === null) return refuse('request is not a validated request');
@@ -69,12 +89,16 @@ export function buildCall(input) {
 
     const model = modelInput === undefined ? DEFAULT_MODEL : modelInput;
     if (typeof model !== 'string' || !PLAIN_TOKEN.test(model)) return refuse('model must be a plain name');
+    if (thinking !== undefined && !THINKING_LEVELS.includes(thinking)) return refuse(LEVEL_TEXT);
 
     const args = ['-p', '--restricted', '--strict-mcp-config', '--tools', ALLOWED_READ_SET.join(','), '--model', model, '--output-format', 'json', '--max-turns', String(maxTurns)];
+    let resumed = false;
     if (type === 'plan_discussion' && sessionId !== undefined) {
       if (typeof sessionId !== 'string' || !PLAIN_TOKEN.test(sessionId)) return refuse('session reference must be a plain token');
       args.push('--resume', sessionId);
+      resumed = true;
     }
+    if (thinking !== undefined && !resumed) args.push('--effort', thinking);
     // A plain_question request: the text for the guest is the question of the request alone.
     return { ok: true, args, stdin: type === PLAIN_QUESTION ? question : buildPrompt(type, question, listed) };
   } catch {
@@ -86,7 +110,7 @@ export function buildCall(input) {
 // Start check (B6)
 
 const PLAIN_FLAGS = new Set(['-p', '--restricted', '--strict-mcp-config']);
-const VALUE_FLAGS = new Set(['--model', '--output-format', '--resume', '--max-turns']);
+const VALUE_FLAGS = new Set(['--model', '--output-format', '--resume', '--max-turns', '--effort']);
 const TOOL_FLAGS = new Set(['--tools', '--allowedTools', '--allowed-tools']);
 const SKIP_FLAGS = new Set(['--dangerously-skip-permissions', '--allow-dangerously-skip-permissions', '--permission-mode']);
 
@@ -94,8 +118,9 @@ const SKIP_FLAGS = new Set(['--dangerously-skip-permissions', '--allow-dangerous
  * Check the effective argument list just before the process starts. Allowed are exactly the flags
  * of the recipe. The whole tool permission (every `--tools` / `--allowedTools` value, also from a
  * repeated flag) must lie inside `ALLOWED_READ_SET`; the read restriction, the MCP restriction and
- * an explicit model must be present; a flag that skips permission checks or any other flag blocks
- * the start.
+ * an explicit model must be present; at most one `--effort`, with a level of `THINKING_LEVELS` and
+ * never together with `--resume`; a flag that skips permission checks or any other flag blocks the
+ * start.
  * @param {string[]} args arguments after the program, without the request text
  * @returns {{ok: true} | {ok: false, reason: string}}
  */
@@ -161,6 +186,10 @@ export function checkStartArguments(args) {
     if (turns === undefined) return refuse('start refused: turn limit missing (--max-turns)');
     if (!/^[1-9][0-9]*$/.test(turns) || !Number.isSafeInteger(Number(turns))) {
       return refuse('start refused: turn limit must be a positive whole number');
+    }
+    if (values.has('--effort')) {
+      if (!THINKING_LEVELS.includes(values.get('--effort'))) return refuse(`start refused: ${LEVEL_TEXT}`);
+      if (values.has('--resume')) return refuse('start refused: thinking level with resume (a resumed session gets no level)');
     }
     return { ok: true };
   } catch {

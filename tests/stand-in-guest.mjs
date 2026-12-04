@@ -26,6 +26,8 @@
 //                         (also the stdin bytes as base64, `stdinBase64`)
 //   MQ_STAND_IN_READY     file written when the stand-in has done its output and waits (hang modes);
 //                         it holds the process id, so a test can prove the process is gone later
+//   MQ_STAND_IN_EFFORT_LOG file that receives `{effort_keys}`: the number of keys of the guest run
+//                         that name CLAUDE_CODE_EFFORT_LEVEL in any ASCII letter case; never a value
 //
 // In both plays:
 //
@@ -79,6 +81,11 @@ function guestRun() {
       env.MQ_STAND_IN_LOG,
       JSON.stringify({ argv, stdin: Buffer.concat(chunks).toString('utf8'), stdinBase64: Buffer.concat(chunks).toString('base64'), cwd: process.cwd() }),
     );
+  }
+  if (env.MQ_STAND_IN_EFFORT_LOG) {
+    const upper = (text) => text.replace(/[a-z]/g, (c) => c.toUpperCase());
+    const count = Object.keys(env).filter((key) => upper(key) === 'CLAUDE_CODE_EFFORT_LEVEL').length;
+    fs.writeFileSync(env.MQ_STAND_IN_EFFORT_LOG, JSON.stringify({ effort_keys: count }));
   }
   if (env.MQ_STAND_IN_ACT) fs.writeFileSync(path.resolve(process.cwd(), env.MQ_STAND_IN_ACT), 'created by the stand-in');
   let output = env.MQ_STAND_IN_OUTPUT ? fs.readFileSync(env.MQ_STAND_IN_OUTPUT, 'utf8') : '';

@@ -499,6 +499,23 @@ test('run overlap, counter run: sequential with the barrier gives no verdict (th
 }));
 
 // ---------------------------------------------------------------------------------------------
+// The thinking level of a Claude seat
+
+test('run thinking: a Claude seat with thinking passes the level as --effort to its guest and logs it as requested; a Claude seat without thinking keeps the argument list of 0.2.0', withRig(async (rig) => {
+  rig.seat('model-a', claudeOutput(approved()));
+  rig.seat('model-b', claudeOutput(approved()));
+  const r = await panel(rig, lineupOf([{ ...claudeSeat('a'), thinking: 'xhigh' }, claudeSeat('b')]));
+  assert.equal(r.exit, 0, r.lines.join('\n'));
+  assert.equal(r.starts, 2);
+  assertSameList(rig.standInLog('model-a').argv.slice(-2), ['--effort', 'xhigh'], 'seat a: the level at the end of the list');
+  assert.equal(rig.standInLog('model-b').argv.includes('--effort'), false, 'seat b: no level');
+  assertSameList(rig.standInLog('model-b').argv, ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'model-b', '--output-format', 'json', '--max-turns', '20'], 'seat b: the list of 0.2.0');
+  const runOf = (id) => rig.logLines().find((entry) => entry.panel.seat === id).run;
+  assert.deepStrictEqual(runOf('a').thinking_requested, { state: 'observed', value: 'xhigh' });
+  assert.deepStrictEqual(runOf('b').thinking_requested, { state: 'not_requested', value: null });
+}));
+
+// ---------------------------------------------------------------------------------------------
 // Evidence
 
 test('run evidence: per seat one log line with run_id and panel id, seat, round; ask.json and ask.txt of the same run_id; text output lines', withRig(async (rig) => {

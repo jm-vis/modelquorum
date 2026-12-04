@@ -27,7 +27,7 @@
 import fs from 'node:fs';
 import { RESULT_STATES } from '../../protocol/contract.mjs';
 import { validateRequest } from '../../protocol/validate.mjs';
-import { buildCall } from './recipe.mjs';
+import { buildCall, EFFORT_VARIABLE } from './recipe.mjs';
 import { copyEnvironment, runGuest } from './run.mjs';
 import { evaluateClaudeRun } from './proof.mjs';
 import { isCallerPath, requestLinkRefusal } from './request-links.mjs';
@@ -36,7 +36,22 @@ import { canonicalPath } from '../shared/paths.mjs';
 import { MAX_TIME_LIMIT_MS } from '../shared/process.mjs';
 
 /** The options of a call. Any other option is refused. */
-export const CALL_OPTIONS = Object.freeze(['requestText', 'root', 'model', 'sessionId', 'timeoutMs', 'maxTurns', 'signal', 'env']);
+export const CALL_OPTIONS = Object.freeze(['requestText', 'root', 'model', 'sessionId', 'timeoutMs', 'maxTurns', 'signal', 'env', 'thinking']);
+
+/** Upper case for the ASCII letters a-z only (the rule of the quiet switches). */
+const asciiUpper = (text) => text.replace(/[a-z]/g, (c) => c.toUpperCase());
+
+/**
+ * The environment of the guest of one call: the given copy as it is, or, when the argument list
+ * carries a level (`--effort`), a new copy without every key that names `EFFORT_VARIABLE` in any ASCII
+ * letter case, so the variable cannot override the requested level. The input is not changed.
+ */
+function guestEnvironment(env, args) {
+  if (!Array.isArray(args) || !args.includes('--effort')) return env;
+  const copy = Object.create(null);
+  for (const key of Object.keys(env)) if (asciiUpper(key) !== EFFORT_VARIABLE) copy[key] = env[key];
+  return copy;
+}
 
 /** The marks of a result without a guest run: nothing was read, so nothing is complete, and no end was observed. */
 const NOTHING_READ = Object.freeze({ stderr: '', stdoutValid: false, stdoutComplete: false, stderrValid: false, stderrComplete: false, ended: null });
@@ -98,6 +113,7 @@ export function createCallPath({ resolve, readVersion, build = buildCall, now = 
       const maxTurns = ownField(options, 'maxTurns');
       const signal = ownField(options, 'signal');
       const envInput = ownField(options, 'env');
+      const thinking = ownField(options, 'thinking');
 
       // One snapshot of the environment, one read per key; the search path uses it, each child receives a copy with QUIET_SWITCHES applied.
       const env = copyEnvironment(envInput === undefined ? process.env : envInput);
@@ -134,13 +150,14 @@ export function createCallPath({ resolve, readVersion, build = buildCall, now = 
       // Step 5: the argument list. The start check on the effective list (leading program
       // arguments and arguments) runs in `runGuest` immediately before the spawn; nothing of the
       // tool has started before it.
-      const call = build({ request: checked.request, root: cwd, maxTurns, model, sessionId });
+      const call = build({ request: checked.request, root: cwd, maxTurns, model, sessionId, thinking });
       if (!call.ok) return fail(call.reason);
 
-      // Step 6: the guest, with the remaining time of the deadline.
+      // Step 6: the guest, with the remaining time of the deadline. With a level in the argument list
+      // its environment copy carries no `EFFORT_VARIABLE`.
       const guestTime = remaining();
       if (guestTime <= 0) return fail(ENDED_REASON.time_limit);
-      const run = await runGuest({ command: resolved.command, leadingArgs: resolved.leadingArgs, args: call.args, stdin: call.stdin, cwd, env, timeoutMs: guestTime, signal });
+      const run = await runGuest({ command: resolved.command, leadingArgs: resolved.leadingArgs, args: call.args, stdin: call.stdin, cwd, env: guestEnvironment(env, call.args), timeoutMs: guestTime, signal });
 
       // Step 7: a run that did not end by itself gives no verdict, nor does an output that is not
       // valid UTF-8 or that was cut at the capture limit.

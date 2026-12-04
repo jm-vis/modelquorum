@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for your interest in modelquorum.
+Thank you for your interest in ModelQuorum.
 
 ## Issues
 

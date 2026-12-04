@@ -1,20 +1,20 @@
-<img src="docs/assets/banner.svg" width="100%" alt="modelquorum: let your AI coding tools consult each other. Claude Code, Codex and Mistral Vibe; more models via Ollama, OpenRouter and Requesty.">
+<img src="docs/assets/banner.svg" width="100%" alt="ModelQuorum: let your AI coding tools consult each other. Claude Code, Codex and Mistral Vibe; more models via Ollama, OpenRouter and Requesty.">
 
-# modelquorum
+# ModelQuorum
 
 Let your AI coding tools consult each other: one leads, others review. Read-only, with proof.
 
-Version 0.2.0: the protocol contract and the building blocks for Claude Code, Codex and Mistral
-Vibe.
+Version 0.3.0 of ModelQuorum (package and command: `modelquorum`): the protocol contract and the
+building blocks for Claude Code, Codex and Mistral Vibe.
 
-## Why modelquorum
+## Why ModelQuorum
 
 - **No vendor lock-in.** Your tools from different vendors review each other, and you choose which
   one leads and which ones review.
 - **Your tools, your accounts.** It uses the tools you already installed, under your own sign-in
   and subscriptions: no extra service, no server, no stored credentials.
 - **Flexible.** Strong default models out of the box. One option picks another model; for a new
-  Codex or Vibe session, one option also sets the thinking level. In a tool session you can ask for
+  session of any of the three tools, one option also sets the thinking level. In a tool session you can ask for
   these settings in plain words, or name several reviewers in one sentence.
 - **Open to more models.** Claude Code as a reviewer also runs on a local Ollama on your own
   computer, or on OpenRouter or Requesty (see [Add a provider](#add-a-provider)).
@@ -41,9 +41,9 @@ Vibe.
 
 ## Install
 
-Requirements: Node.js 20 or later (modelquorum has no dependencies), and the tools that should
+Requirements: Node.js 20 or later (ModelQuorum has no dependencies), and the tools that should
 consult each other, installed and signed in by you: [Claude Code](tools/claude/README.md),
-[Codex](tools/codex/README.md) (as a guest on Windows only), [Mistral Vibe](tools/vibe/README.md). modelquorum
+[Codex](tools/codex/README.md) (as a guest on Windows only), [Mistral Vibe](tools/vibe/README.md). ModelQuorum
 looks for each program on the search path and at the install locations its tool README names; a
 tool it cannot find is `skipped` with its reason.
 
@@ -73,10 +73,10 @@ Three steps, and your coding tools review each other's work.
        npm install -g modelquorum
 
    Claude Code, Codex and Mistral Vibe stay as you installed them, signed in under your own
-   accounts. modelquorum finds them on its own.
+   accounts. ModelQuorum finds them on its own.
 2. **Tell your tool once.** Copy the block below into the instruction file of the tool you work in
    (Claude Code: `~/.claude/CLAUDE.md`; Codex: `AGENTS.md` in `~/.codex`; details under "Use it
-   from a tool session" below). From then on every session of that tool knows modelquorum.
+   from a tool session" below). From then on every session of that tool knows ModelQuorum.
 3. **Ask in plain words.** For example:
    - "Review this change with Codex."
    - "Get a second opinion from Claude Code before we call this done."
@@ -84,7 +84,7 @@ Three steps, and your coding tools review each other's work.
    - "Let Vibe review it, with the model `<name>`."
    - "Use Codex as the voting reviewer and Vibe as an advisor."
 
-   The session writes the request, runs modelquorum, and reports the verdict and each finding,
+   The session writes the request, runs ModelQuorum, and reports the verdict and each finding,
    checked against your files. The reviewer only reads, and its answer counts only with proof that
    a model really replied. A Codex session on Windows asks Vibe for one review at a time, through a
    hook (see "Vibe as guest from a Codex session" below); a panel with Vibe runs from Claude Code
@@ -99,7 +99,8 @@ The block for the instruction file:
        `tool`: `claude`, `codex` or `vibe`, not yourself. Paths: relative to the project, no `..`.
     2. In the project folder run `modelquorum ask --request review.json --root . --json`.
        Only when the user names one, add `--model <name>` or `--thinking <level>`
-       (`codex`: `medium` or `high`; `vibe`: one word such as `high`; never for `claude`).
+       (`claude`: `low`, `medium`, `high`, `xhigh` or `max`, not with a route; `codex`: `medium` or
+       `high`; `vibe`: one word such as `high`).
     3. Read `state`, `exit_code` and `reason` of the one JSON object: 0 approved, 10 revise,
        11 no_answer, 12 error, 13 skipped; 2 is a usage error (two text lines, nothing ran).
     4. Each entry of `findings.items` (`level`, `file`, `line` or `section`, `text`) is a claim:
@@ -124,9 +125,9 @@ live runs of all three guests were measured on Windows 11 (see the tool READMEs)
 
 The rest of this section is the detail behind these steps.
 
-**How the tools find each other.** Installing modelquorum creates and stores nothing: the package
+**How the tools find each other.** Installing ModelQuorum creates and stores nothing: the package
 has no install script, and there is no configuration and no stored credential. Each guest is the
-program you installed, running under your own sign-in. On every call modelquorum looks again for
+program you installed, running under your own sign-in. On every call ModelQuorum looks again for
 the program the request names, in a fixed order on the search path and at the install locations
 its tool README names; one it cannot find ends as `skipped` with its reason, and nothing starts.
 `modelquorum selftest <tool>` is only a probe: one minimal review in a synthetic folder that it
@@ -136,14 +137,14 @@ default model of the tool (see Defaults below); for Vibe `--model <name>` picks 
 
 **Defaults.** Every reviewer works with a strong model out of the box: Claude Code on
 `claude-fable-5-2`, Codex on `gpt-6.2-astra` at thinking level `medium`, Mistral Vibe on
-`zai-glm-5-3-flash`. `--model <name>` picks another model, `--thinking <level>` another level for a new Codex or Vibe
+`zai-glm-5-3-flash`. `--model <name>` picks another model, `--thinking <level>` another level for a new
 session. What
 applies to a call of `ask` when you give no option, and the option that changes it:
 
 | Setting | Claude Code | Codex | Mistral Vibe | Option |
 |---|---|---|---|---|
 | Model | `claude-fable-5-2` | `gpt-6.2-astra` | `zai-glm-5-3-flash` | `--model <name>` |
-| Thinking level | not available | `medium` (a resumed thread gets none) | none passed | `--thinking <level>` (Codex: `medium` or `high`) |
+| Thinking level | none passed (a resumed session gets none) | `medium` (a resumed thread gets none) | none passed | `--thinking <level>` (Claude Code: `low`, `medium`, `high`, `xhigh` or `max`; Codex: `medium` or `high`) |
 | Time limit of the whole call | 600000 ms | 600000 ms | 600000 ms | `--timeout-ms <n>` |
 | Turn limit | 20 | none (the option is refused) | 20 | `--max-turns <n>` |
 
@@ -255,7 +256,7 @@ time; `npm test` never runs the command against a tool.
 | `--request <file>` | required; the request file, read once as bytes (at most 65536), strict UTF-8 without a byte order mark |
 | `--root <folder>` | required; the workspace root; a relative folder is resolved against the current folder |
 | `--model <name>` | the model; without it the default model of the tool (see "Defaults" in the quick start) |
-| `--thinking <level>` | a thinking level for `vibe` and `codex` (see below; `codex` without it: `medium`); refused for `claude` |
+| `--thinking <level>` | a thinking level (see below; `codex` without it: `medium`); for `claude` not with `--route` or `--fallback` |
 | `--session <id>` | the session of the previous round; only with a `plan_discussion` request |
 | `--timeout-ms <n>` | one time limit for the whole call, default 600000; at most 2147483647 (the limit of the shared run) |
 | `--max-turns <n>` | turn limit, default 20, for `claude` and `vibe`; at most 9007199254740991 (what the recipes accept); refused for `codex` |
@@ -292,10 +293,17 @@ Vibe as a tool outside ModelQuorum is not touched by this rule.
 `--thinking <level>` takes one word of 1 to 32 characters from a-z, A-Z, 0-9, `-`, `_` and
 `.` that does not start with `-`. Another form is a usage error with a fixed reason (`at most 32
 characters`, `must not start with -`, `only the characters a-z, A-Z, 0-9, -, _ and . are allowed`, or
-a reason of the option forms above); with `claude` it is `usage error: --thinking: only with tool
-vibe or codex`; together with `--session` (a resumed plan discussion) it is `usage error:
---thinking: only for a new session`. For `vibe` this repository checks the form only and holds no
-list of levels. For `codex` exactly two levels are accepted, `medium` and `high` (the two measured
+a reason of the option forms above); together with `--session` (a resumed plan discussion) it is
+`usage error: --thinking: only for a new session`. For `vibe` this repository checks the form only
+and holds no list of levels. For `claude` exactly the five levels Claude Code names are accepted,
+`low`, `medium`, `high`, `xhigh` and `max` (measured 2026-12-04 with Claude Code 2.1.333: `low` and
+`high` ran); any other word is `usage error: --thinking: for claude only low, medium, high, xhigh or
+max`, and with `--route` or `--fallback` it is `usage error: --thinking: for claude not with --route
+or --fallback`. The Claude block adds `--effort <level>` at the end of the argument list of a new
+session and passes no level without the option, so that list stays as it was; its start check
+accepts `--effort` at most once, with one of the five levels and never together with `--resume`.
+With a level, the environment of that one guest run carries no `CLAUDE_CODE_EFFORT_LEVEL`, which in
+Claude Code would take precedence over `--effort`; the environment of the caller stays as it is. For `codex` exactly two levels are accepted, `medium` and `high` (the two measured
 on 2026-11-29 with codex-cli 0.167.0-alpha.3.2: the tool took both, and its session file named the
 applied level); any other word is `usage error: --thinking: for codex only medium or high`. The
 Codex block adds exactly `-c model_reasoning_effort="<level>"` directly before the last `-` of the
@@ -391,8 +399,8 @@ the block `run` in this order; `<value>` is `none` for every state but `observed
 | `model_reported` | the model the guest tool reports | `proof.model` |
 | `route_provider` | the provider name the guest tool reports, as it reports it | Claude Code: `modelUsage.<model>.provider` of the JSON output (`<model>` the model of the proof record); Codex: `model_provider` of the session meta line of the thread in the session file; Mistral Vibe: `config.models[config.active_model].provider` of the run record |
 | `model_provider` | the maker of the model | `not_supported` for all three tools |
-| `thinking_requested` | the option `--thinking` | Mistral Vibe and Codex: the call, without the option `not_requested`; Claude Code: `not_supported` |
-| `thinking_effective` | the level the guest tool reports as applied | Codex: `payload.effort` of the one `turn_context` of the round of this run in the session file (measured 2026-11-29); without it `not_observed`, also when the level was requested (an echo of the request is no evidence); Claude Code and Mistral Vibe: `not_supported` |
+| `thinking_requested` | the option `--thinking` | the call, for all three tools; without the option `not_requested` |
+| `thinking_effective` | the level the guest tool reports as applied | Codex: `payload.effort` of the one `turn_context` of the round of this run in the session file (measured 2026-11-29); without it `not_observed`, also when the level was requested (an echo of the request is no evidence); Claude Code and Mistral Vibe: `not_supported` (Claude Code 2.1.333 names the applied level neither in its JSON output nor in its session file, measured 2026-12-04) |
 | `input_tokens`, `output_tokens` | the token counts of the proof record | `proof.usage` |
 | `cached_input_tokens` | input read from the cache | Claude Code: `usage.cache_read_input_tokens`; Codex: `cached_input_tokens` in `usage` of `turn.completed`; Mistral Vibe: `usage.cached_input_tokens` of the run record |
 | `cache_creation_input_tokens` | input written to the cache | Claude Code: `usage.cache_creation_input_tokens`; Codex and Mistral Vibe: `not_supported` |
@@ -606,8 +614,9 @@ model, never both and never with `model`; see "Routes"). `id` is 1 to 32 charact
 device name of Windows (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`), unique in
 the file. `timeout_ms` and `max_turns` are positive JSON whole numbers (a safe integer; `1e3` is
 1000) within the range of the options of `ask`. The rules of the options of `ask` that depend on the
-tool apply to every seat (`thinking` not for `claude` and only `medium` or `high` for `codex`,
-`max_turns` not for `codex`); a seat without `model` takes the default model of its tool.
+tool apply to every seat (`thinking` only `low`, `medium`, `high`, `xhigh` or `max` for `claude` and
+not with a route there, only `medium` or `high` for `codex`, `max_turns` not for `codex`); a seat
+without `model` takes the default model of its tool.
 
 Everything above is checked before `--out` is created, including the bytes of the request file of
 every seat against the limits of the protocol. Each refusal is a usage error: exit 2, the usage line
@@ -686,7 +695,7 @@ refuses).
 ### Add a provider
 
 Claude Code as a reviewer can run on the models of another provider: a local Ollama on your own
-computer, or the hosted services OpenRouter and Requesty. modelquorum hands the address and the
+computer, or the hosted services OpenRouter and Requesty. ModelQuorum hands the address and the
 access value of the provider to Claude Code for that one call, and uses a route only after a green
 check. Nothing is set up for you: there is no route until you write one.
 
@@ -717,13 +726,13 @@ check. Nothing is set up for you: there is no route until you write one.
 
    `credential_env` is the name of an environment variable, never the key itself; the file holds no
    secret. Set that variable in your shell: for OpenRouter and Requesty to your API key, for local
-   Ollama to the text your Ollama setup expects. modelquorum only requires that it is set and not
+   Ollama to the text your Ollama setup expects. ModelQuorum only requires that it is set and not
    empty. `data_class` is your own note on which data may go there; it is shown before every call.
    `provider` works with `"tool": "claude"` only; a route for Codex or Vibe names just `id`, `tool`,
    `model` and `data_class`.
-2. **Tell modelquorum where the files are.** Set two environment variables once:
+2. **Tell ModelQuorum where the files are.** Set two environment variables once:
    `MODELQUORUM_ROUTES_FILE` to the path of the routes file, and `MODELQUORUM_STATE_FILE` to the
-   path of a record file, for example `modelquorum-state.json` beside it (modelquorum creates it at
+   path of a record file, for example `modelquorum-state.json` beside it (ModelQuorum creates it at
    the first green check and notes each route with a green check there). Instead of the variables
    you can pass `--routes <file>` and `--state <file>` on every call. Both files lie outside the
    folder you review, and they are two different files. A tool session sees only the variables that
@@ -808,7 +817,8 @@ tool or without a fitting record is skipped; no entry left is a usage error. (4)
 a route with `provider` is missing or empty (`usage error: credential_env: ...`). (5) With `--route`
 no record of the route, or a record that does not fit in `tool`, `address` or `model_requested`; a
 refused record file counts as missing. (6) The options of the call with the model of the route
-(`--thinking` keeps its rules: with a Claude route it is refused here); then the installed version is
+(`--thinking` keeps its rules; a valid Claude level with a route or fallback list is refused here:
+`--thinking: for claude not with --route or --fallback`); then the installed version is
 read by the version step of `versions` (one version start) and compared with the record: a version
 that cannot be read or differs ends the call before the guest starts, and a fallback list does not
 move on to its next entry.
