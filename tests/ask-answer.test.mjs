@@ -257,7 +257,7 @@ test('confidentiality: the answer text is in the answer file only, never on stdo
       if (json) {
         const value = JSON.parse(r.lines[0]);
         assert.equal(value.answer_file, 'written');
-        assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'answer_file', 'format_version', 'rubric_id', 'run'], 'json fields with --answer');
+        assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'answer_file', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'], 'json fields with --answer');
       }
     }
   }, { output: derive((o) => { o.result = answer; }) });

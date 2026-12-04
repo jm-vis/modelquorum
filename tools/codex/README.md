@@ -50,9 +50,9 @@ Against the hostile side this building block promises three things, and nothing 
    process starts, and every call checks in the session file the profile the tool says it ran with
    (Call recipe, "Start check", "Effective boundary").
 2. **Answer and proof belong to this call**, under the precondition that the program of the tool
-   writes its bookkeeping truly. A verdict counts only with the round of this call (its own request
-   text with a fresh call reference) and the final message of its own output; anything else is a
-   result without a verdict ("Answer and round"). Against a program that forges its events or its
+   writes its bookkeeping truly. A verdict (for a `plain_question` request: `answered`) counts only
+   with the round of this call (its own request text with a fresh call reference) and the final
+   message of its own output; anything else is a result without either ("Answer and round"). Against a program that forges its events or its
    session file this proves nothing.
 3. **The self-test shows once that the protection of the tool holds.** The protection probe observes
    a refused outside read and a refused write on the real tool ("Protection probe"), as the program
@@ -172,8 +172,8 @@ The command that is built (arguments are a list, the request text goes to stdin)
   directory. Directory names above the root are not sent.
 - **Answer file:** the final answer is read from the file given with `-o`, which lies outside the
   workspace root, as bytes and only when it is a regular file (a link or a folder at that path is not
-  read: `answerValid` false, an empty answer). The answer is never taken from the output; a verdict
-  counts only when the answer file holds exactly the final message of the run in the output (see
+  read: `answerValid` false, an empty answer). The answer is never taken from the output; a verdict,
+  and `answered` for a `plain_question` request, counts only when the answer file holds exactly the final message of the run in the output (see
   Answer and round).
 - **Model:** a parameter of the recipe; the default is `gpt-6.2-astra` and the caller may pass
   another one. Nothing else in the recipe depends on it.
@@ -187,6 +187,10 @@ The command that is built (arguments are a list, the request text goes to stdin)
   exactly the thread id that was passed to `resume`, otherwise the result is `error` `resumed session
   has another session id` and no verdict; its round is what the tool adds to the session file of the
   thread during the run (see Answer and round).
+- **Plain question:** a `plain_question` request starts a fresh thread like `second_opinion`; the
+  request text is the question of the request unchanged, a line end, an empty line and the call
+  reference line, without frame, path list and rubric (`protocol/README.md`, "Plain question"). On
+  success, the state is `answered`, without a verdict.
 - **Start check:** immediately before the process starts, the effective argument list is checked on
   the shape of the recipe (`checkStartArguments`). Allowed: `exec`; `--enable` with exactly
   `prefer_mxc`; `--skip-git-repo-check`, `--ignore-user-config`, `--json`; `--model` with an
@@ -472,7 +476,7 @@ the caller (its window, its request text with the call reference):
 The protection probe needs form 1 as well: without it the boundary is `unverified`.
 
 A result of the evaluation, once the proof record of the round is mapped, also carries `observations`,
-the raw values `modelquorum ask` checks for its block `run` (README.md, "Output (format 4)"), read
+the raw values `modelquorum ask` checks for its block `run` (README.md, "Output (format 6)"), read
 from the same evidence as the proof record (`observationsOf` in `proof.mjs`): `route_provider` from
 `model_provider` of the session meta lines of the thread (only when they all carry the same value) and
 `cached_input_tokens` from `usage` of the one `turn.completed` of the output. A value the evidence does

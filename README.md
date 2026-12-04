@@ -4,7 +4,7 @@
 
 Let your AI coding tools consult each other: one leads, others review. Read-only, with proof.
 
-Version 0.1.1: the protocol contract and the building blocks for Claude Code, Codex and Mistral
+Version 0.2.0: the protocol contract and the building blocks for Claude Code, Codex and Mistral
 Vibe.
 
 ## Why modelquorum
@@ -25,8 +25,8 @@ Vibe.
 ## What it is
 
 - **One leads, others review.** The tool that leads a session (the host) asks one or more other
-  tools (the guests): one guest for a review, a plan discussion or a second opinion, or up to three
-  at once for a review (see "More than one reviewer").
+  tools (the guests): one guest for a review, a plan discussion, a second opinion or a plain
+  question, or up to three at once for a review (see "More than one reviewer").
 - **Read-only.** A guest reads and answers. It gets no write tools and no shell, and it runs inside
   the sandbox of the host that calls it. Two stated exceptions: Codex has no file-read tool and
   reads through shell commands inside its own sandbox under a read-only permission profile, which
@@ -213,13 +213,14 @@ names routes in order and takes the first that fits. A route counts only after a
 OpenRouter or on Requesty, follow [Add a provider](#add-a-provider); the reference is in
 [Routes](#routes).
 
-## Three kinds of request
+## Four kinds of request
 
 | Request | What happens |
 |---|---|
 | Review | one verdict per round, each round in a fresh guest session |
 | Plan discussion | several rounds in the same guest session, before any code is written |
 | Second opinion | a single question, a single answer |
+| Plain question (`plain_question`) | the question goes to the guest unchanged, without the review frame; the answer is read and gives no verdict (state `answered`) |
 
 ## Layout
 
@@ -232,8 +233,9 @@ OpenRouter or on Requesty, follow [Add a provider](#add-a-provider); the referen
 | `docs/` | the review levels, the example and the schema of the routes file, banner and preview images |
 | `tools/codex/hooks/`, `hooks/`, `.codex-plugin/`, `.agents/plugins/` | the Codex hook of the Vibe handoff, and this repository as a Codex plugin with its marketplace catalog |
 
-Scope: one host asks one or more guests for a review, a plan discussion or a second opinion, and
-reads back a verdict with proof. The guests only read; editing files, hosting a service and ranking
+Scope: one host asks one or more guests for a review, a plan discussion, a second opinion or a
+plain question, and reads back a verdict with proof (for a plain question the answer, without a
+verdict). The guests only read; editing files, hosting a service and ranking
 models are outside the scope.
 
 ## `modelquorum ask`
@@ -260,7 +262,7 @@ time; `npm test` never runs the command against a tool.
 | `--json` | print one JSON object instead of the lines |
 | `--log <file>` | append one line to the run log; must lie outside the workspace root |
 | `--answer <file>` | create this file with the answer text of the run (see "Answer file"); must lie outside the workspace root, must not be there yet and must not be the file of `--log` |
-| `--handoff` | start nothing: check the Vibe call and write one envelope for the Codex hook (Windows only, `vibe` only; see "Mistral Vibe as guest from Codex (Windows)") |
+| `--handoff` | start nothing: check the Vibe call and write one envelope for the Codex hook (Windows only, `vibe` only, not for a `plain_question` request; see "Mistral Vibe as guest from Codex (Windows)") |
 | `--route <id>` | call through this route of the routes file (see "Routes"); not with `--model` or `--fallback` |
 | `--fallback <name>` | call through the first fitting entry of this fallback list (see "Routes"); not with `--model` or `--route` |
 | `--routes <file>` | the routes file; without it the environment variable `MODELQUORUM_ROUTES_FILE`; only with `--route` or `--fallback` |
@@ -302,7 +304,7 @@ accepts that one setting with these two texts, at most once and never on a resum
 resumed thread gets no level, with or without the option (`tools/codex/README.md`, "Thinking
 level"). For `vibe` no level is passed without the option. The level is set per
 call; it is not in the proof record, and the run log holds the requested level only in
-`run.thinking_requested` (see "Output (format 4)"). For `codex` a level can also stand in
+`run.thinking_requested` (see "Output (format 6)"). For `codex` a level can also stand in
 `run.thinking_effective`, but only the observed one: the level the session file of the round names,
 never the requested one. When the Vibe block starts a fresh session for
 the call, its argument list carries `--thinking <level>` as written, directly after `--model <name>`.
@@ -312,26 +314,44 @@ the level is for new sessions only and is not saved. In one measured call (mistr
 model) Vibe accepted a word its help text does not name; this repository has not observed a refused
 level. If the guest process fails, the handling of a failed guest call applies.
 
-The review rubric: the building block puts a fixed text after the question of the request when it
-builds the text for the guest, after the request check (the question limit of 4000 UTF-16 code
+The review rubric: for a review, a plan discussion and a second opinion, the building block puts a
+fixed text after the question of the request when it builds the text for the guest, after the request check (the question limit of 4000 UTF-16 code
 units stays as it is). It holds the levels `MUST`, `SHOULD`, `MAY` with their criteria and the answer
 form of the protocol, it asks each `MUST` text to end with the smallest fix as literal replacement
 text, and it says that this form overrides any other form the question asks for. Its last sentence
 asks for the verdict line: "End your answer with exactly one of these lines: `VERDICT: APPROVED` or
-`VERDICT: REVISE`." The verdict instruction is the last sentence of each recipe prompt. Vibe appends
+`VERDICT: REVISE`." The verdict instruction is the last sentence of the recipe prompt for these
+three request types. Vibe appends
 its call reference when writing the request file. The rest of the answer is free
 text; only the verdict line binds. It is read tolerantly: outer spaces and wrapping emphasis
 (`**`, `__`, `*`, a backtick) are removed, and the one verdict line counts also with text after it.
 Two verdict lines, or an answer that ends inside an open code block, give no verdict
 (`protocol/README.md`, "Verdict line").
-There is no option to leave it out. Readable form: [review levels](docs/review-levels.md).
+Every request of the types `review`, `plan_discussion` and `second_opinion` carries the rubric;
+there is no switch to leave it out. `plain_question` is no review, carries no rubric and gives no
+verdict. Readable form: [review levels](docs/review-levels.md).
 
-Output (format 4), one line per step and the result line last:
+Plain question (`plain_question`): the guest gets the question of the request unchanged; Codex and
+Mistral Vibe add only the reference line of the call after it (`protocol/README.md`, "Plain
+question"). The request file follows the rules of `second_opinion` (`paths` may be empty; a named
+path is checked as for every type and is not listed in the text). The answer is read without a
+verdict line and without findings: a readable answer with a complete proof record is `answered`
+(exit code 16) with the reason `answer read, no verdict requested`, also when it holds a line
+`VERDICT: APPROVED`; `no_answer`, `error` and `skipped` keep their reasons. Argument list, start check,
+sandbox, environment and the assignment of the answer to the call are those of `second_opinion`.
+`--answer` writes the whole answer text; `--log`, `--json`, `--model`, `--thinking`, `--max-turns`,
+`--timeout-ms`, `--route` and `--fallback` work as for `second_opinion`. `--session` with a
+`plain_question` request is a usage error, as for every type but `plan_discussion`, and so is
+`--handoff` (`usage error: --handoff: not available for plain_question`, exit 2, nothing starts).
+`panel` takes no `plain_question` lineup.
+
+Output (format 6), one line per step and the result line last:
 
     route: <id> - tool <tool>, model <model>, data class <data class>
                                             (only through a route; printed before the call)
     request: read - tool <tool>
-    run: started - id <run id>, format 4, rubric <rubric id>
+    run: started - id <run id>, format 6, rubric <rubric id>
+                                            (rubric none for a plain_question request)
     call: ok - guest process ended          (or: call: error - <reason>; resolve: skipped - <reason>)
     proof: seen - model <m>, version <v>, <n> ms, <i> tokens in, <o> out, session <s>
                                             (or: proof: missing - no proof record accepted for this call)
@@ -348,9 +368,13 @@ Output (format 4), one line per step and the result line last:
     log: written - one entry                (or: log: error - run log could not be written)
     result: <state> (<exit code>) - <reason>
 
+For a `plain_question` request the lines `findings:`, `finding:`, `class:`, `open:`, `discarded:` and
+`findings notes:` are left out in every state, and for `answered` the result line is `result:
+answered (16) - answer read, no verdict requested`; every other line is as for the other types.
+
 The line `run:` follows `request:` whenever the call of the building block is reached (also for
 `skipped`); it names the run id, the format of the output and the rubric id (`sha256:` and the
-SHA-256 of the UTF-8 bytes of the rubric), not a guest start. The run id is
+SHA-256 of the UTF-8 bytes of the rubric; `none` for a `plain_question` request), not a guest start. The run id is
 `mq-<YYYYMMDDTHHMMSSmmmZ>-<8 hex digits>`: the UTC time `ask` reads from its clock directly before the
 call of the building block, and four random bytes (for example `mq-20261127T221503123Z-9f2c41ab`). A
 usage error (exit 2) comes before that call: it has no run id and no line `run:`.
@@ -396,24 +420,30 @@ ascending line number (number and reason, not the text of the line). The rules f
 A proof record counts for this call (it is proven) only when it passes the proof check of the
 protocol (`checkAnswer` on the record alone, both the record as the building block returned it and
 the printed copy) and the building block accepted it for this run, by a positive list: the state is
-`approved` or `revise`, or the state is `no_answer` and the reason is exactly one of the three reasons
+`approved`, `revise` or `answered`, or the state is `no_answer` and the reason is exactly one of the three reasons
 the protocol gives for a readable answer without a verdict (`answer ends inside an open code block`,
 `more than one verdict line`, `no verdict line`, from `readVerdictLine`).
 Every other result is a refusal of the block, also with a formally complete record (for example
 `run record lies outside the time of this call` of Vibe or `answer file is not the final message of
 this run` of Codex), and prints `proof: missing - no proof record accepted for this call`. A proven
 record is `proof: seen` also when the answer has no verdict line. State, verdict and exit code stay
-those of the block. The lines `findings:`, `finding:`, `class:`, `open:` and `findings notes:`
+those of the block; a block result with a state the request type does not have (`approved` or
+`revise` for `plain_question`, `answered` for the other types) is `error` with the reason `call gave a
+result state of another request type`. The lines `findings:`, `finding:`, `class:`, `open:` and `findings notes:`
 appear only with a verdict (`approved` or `revise`). Without a verdict, one `discarded:` line per
 discarded line of the findings list the building block returned stands at the place of the findings
-part (for example for `no_answer` with the answer `OPEN: bad`).
+part (for example for `no_answer` with the answer `OPEN: bad`); not for a `plain_question` request.
 With `--json` the output is one object with exactly the fields `state`, `exit_code`, `verdict`,
 `reason`, `proof`, `findings` (status, items, discarded lines, notes, open points) and `session_id`;
 `proof` is the record the building block returned (its fields of the protocol), `session_id` is the
 one of a proven record, otherwise `null`; with `--thinking` the field `thinking_requested` with the
 level follows; with `--answer` the field `answer_file` follows (`written`, `none` or `error`, see
 "Answer file"); through a route the field `route` follows (exactly `id`, `tool`, `model`,
-`data_class` of the route, see "Routes"); then `format_version` (`4`), `rubric_id` and `run`. `run` has `id` (the run id) and the
+`data_class` of the route, see "Routes"); then `tool` (the tool of the request: `claude`, `codex` or
+`vibe`), `request_type` (the field `type` of the request when it is `review`, `plan_discussion`,
+`second_opinion` or `plain_question`, otherwise `null`), `abort_reason` (below), `format_version`
+(`6`), `rubric_id` (`null` for a `plain_question` request) and `run`. For a `plain_question` request
+`verdict` and `findings` are `null` in every state. `run` has `id` (the run id) and the
 fourteen keys of the table above, each `{"state": ..., "value": ...}` with `value` `null` for every
 state but `observed`; it is in the JSON object of a call that reaches the building block, also
 without a proven record, when the call throws or finds no call function, and for `skipped`. Each entry of `findings.items` has the fields `id`, `level`,
@@ -440,21 +470,50 @@ answer are part of the output: they appear on stdout (`finding:`, `open:`) and i
 (`findings`). A usage error prints the usage line and `usage error: <option or field>: <reason>`, also
 with `--json`.
 
-Exit codes: 0 `approved`, 10 `revise`, 11 `no_answer`, 12 `error`, 13 `skipped`, 2 usage error
-(nothing started, no log line).
+`abort_reason` is `{"state": ..., "value": ...}`, read from the field `abort_reason` of the proof
+record the building block returned (the tools fill it from their bookkeeping of the end of the run,
+never from the answer: `tools/<tool>/README.md`). `observed` with a text when that field is in code
+form: an identifier of the form `^[a-z][a-z0-9_]{0,63}$` (the form in which Claude Code and Mistral
+Vibe report an abort, for example `max_turns`) or one of the fixed texts the product sets itself
+(`turn did not complete`, `more than one turn completed`, and `<key> has an unexpected type` for
+`terminal_reason`, `stop_reason`, `subtype` and `outcome`); `observed` with `null` when the record is
+proven; `not_observed` with `null` in every other case (no record, no field, a value that is not
+text, a text not in code form, a record that is not proven with `null`). So free text never reaches
+this field. In the run log, `abort_reason` is the only field that takes a value from an unproven
+record: a record with an abort reason is never proven, and the reason would otherwise never be visible. An abort code is
+reported, not proven; `observed` with `null` presupposes a proven record. The field `proof` keeps the
+record as the block returned it. Format 5 is format 4 with the fields `tool`, `request_type` and
+`abort_reason` of the JSON object and the four new fields of the run log (below); a reader of format 4
+finds every field of format 4 unchanged, and the text lines differ only in the number of the format.
+Format 6 is format 5 with the request type `plain_question`: `request_type` can be `plain_question`,
+`state` can be `answered` and `exit_code` 16; for a `plain_question` request `rubric_id`, `verdict` and
+`findings` are `null` (in the run log `rubric_id` and `findings` as well). For the three other request
+types, only the format number changes in the JSON output, run log and text output.
+The basic form of the JSON object (field names, types, enumerations, `null` where allowed) is
+[docs/ask-output.schema.json](docs/ask-output.schema.json) (JSON Schema 2020-12); the rules above
+stay binding.
+
+Exit codes: 0 `approved`, 10 `revise`, 11 `no_answer`, 12 `error`, 13 `skipped`, 16 `answered`
+(only for a `plain_question` request), 2 usage error (nothing started, no log line).
 
 Run log (`--log`): every call that reaches the building block appends exactly one JSON line with
 `time`, `tool`, `version`, `model`, `duration_ms`, `tokens` (`input_tokens`, `output_tokens`),
 `state`, `findings` (number per level), with `--answer` `answer_file` (as in the JSON output),
-`format_version` (`4`), `rubric_id`, `run_id` (the run id) and `run` (the block `run` of the JSON
-output without `id`), and through a route `route` (the route id, also without a proven record; the
-field alone does not change the format). `time` is a reading of the clock of its own,
-after the call. A value the run does not prove is `null`: every value but time, tool, state,
-`format_version`, `rubric_id`, `run_id`, `run` and (with `--answer`) `answer_file` is `null` unless
-the proof record is proven by the rule above (independent of the verdict line); `answer_file` is
+`format_version` (`6`), `rubric_id` (`null` for a `plain_question` request), `run_id` (the run id), `run` (the block `run` of the JSON
+output without `id`), then `request_type` (as in the JSON output), `session_id` (the session id of a
+proven record, otherwise `null`: the value of the JSON output), `reason` (the reason of the result,
+the same text as `reason` of the JSON output and of the result line) and `abort_reason` (as in the
+JSON output, the one field that takes a value from a record that is not proven; an abort code is
+reported, not proven; `observed` with `null` presupposes a proven record), and through a route
+`route` (the route id, also without a proven record; the field alone does not change the format).
+`time` is a reading of the clock of its own,
+after the call. Without a proven record, `version`, `model`, `duration_ms`, `tokens`, `findings` and
+`session_id` are `null`, regardless of the verdict line; `answer_file` is
 always one of its three states, also without a proven record (for example `none` for `skipped`); `findings` counts the findings list the building block
 returned and is `null` without one; `run` follows the states above. No request text, no answer, no
-environment value. When the file does not end
+environment value. The basic form of one line is
+[docs/run-log.schema.json](docs/run-log.schema.json) (JSON Schema 2020-12); the rules above stay
+binding. When the file does not end
 with a line ending (an append cut short), the entry starts with one, so the half line stays a line of
 its own. A write that reports fewer bytes than the line has is a failed write (`log: error`), and so
 is an error on closing the file, also after a complete write, and a look at the last byte that
@@ -505,7 +564,7 @@ is no answer file; nothing is removed or retried. The exit code stays the one of
 `answer_file` in the JSON object and in the run log is `written`, `none` or `error`, never the
 answer; the whole answer text is never printed and never written to the run log (the texts of
 findings and open points read from it appear on stdout and in the JSON object as described in
-"Output (format 4)", not in the run log). Without `--answer` there
+"Output (format 6)", not in the run log). Without `--answer` there
 is no line `answer:` and no field `answer_file`.
 
 ## `modelquorum panel`

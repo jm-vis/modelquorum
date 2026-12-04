@@ -170,6 +170,23 @@ for (const [option, extra] of [['--session', ['--session', 'abc']], ['--json', [
     }));
 }
 
+test('--handoff with a plain_question request for vibe is a usage error: no check of the call, no envelope, no guest start', () =>
+  withRig(async (rig) => {
+    const checks = { count: 0 };
+    const checkVibe = () => {
+      checks.count += 1;
+      return { ok: true };
+    };
+    const r = await handoff(['--request', rig.request(vibeRequest({ type: 'plain_question', paths: [] })), '--root', rig.root, '--model', MODEL], { cwd: rig.cwd, checkVibe });
+    assertUsage(r, '--handoff', 'not available for plain_question');
+    assert.equal(checks.count, 0, 'the call is not checked');
+    assert.equal(fs.existsSync(rig.handoffFolder()), false);
+    // the same call with a second_opinion request writes its envelope
+    const control = await handoff(['--request', rig.request(vibeRequest({ type: 'second_opinion', paths: [] })), '--root', rig.root, '--model', MODEL], { cwd: rig.cwd });
+    assert.equal(control.exit, 0, control.lines.join('\n'));
+    assert.ok(LINE.test(control.lines[0]));
+  }));
+
 test('--timeout-ms above 540000 is a usage error', () =>
   withRig(async (rig) => {
     const r = await handoff(['--request', rig.request(vibeRequest()), '--root', rig.root, '--model', MODEL, '--timeout-ms', '540001'], { cwd: rig.cwd });

@@ -19,7 +19,7 @@ import { ownField } from './objects.mjs';
 /** A plain token: no white space, no control character, and no leading `-`. */
 export const PLAIN_TOKEN = /^[^\s\p{Cc}-][^\s\p{Cc}]*$/u;
 
-/** The first line of the request text, by request type. */
+/** The first line of the request text, by request type (a `plain_question` request has none). */
 export const TYPE_TEXT = Object.freeze({
   review: 'Review the files listed below.',
   plan_discussion: 'Discuss the plan in the files listed below. This is one round of a continuing discussion.',
@@ -65,12 +65,17 @@ export function buildPrompt(type, question, paths) {
  */
 export const guestQuestion = (question) => `${question}\n\n${REVIEW_RUBRIC}`;
 
+/** The request type whose text for the guest is the question of the request alone (no rubric, no frame). */
+export const PLAIN_QUESTION = 'plain_question';
+
 /**
  * The fields `type`, `tool`, `question` and `paths` of a validated request (the `request` of a
  * successful `validateRequest`), each read once. Returns them, or null when `request` does not
  * have that form. The caller checks the tool name. `question` is the question as the guest gets it
  * (`guestQuestion`): every recipe builds the text for the guest from this field, so the rubric is
- * joined here, in one place, for every tool.
+ * joined here, in one place, for every tool. For a `plain_question` request it is the question of the
+ * request unchanged, and each recipe then builds no frame around it (no type line, read rule, file
+ * list, answer format, rubric or verdict sentence).
  */
 export function requestFields(request) {
   const type = ownField(request, 'type');
@@ -83,7 +88,8 @@ export function requestFields(request) {
     typeof question === 'string' &&
     Array.isArray(paths) &&
     paths.every((entry) => typeof entry === 'string');
-  return valid ? { type, tool, question: guestQuestion(question), paths } : null;
+  if (!valid) return null;
+  return { type, tool, question: type === PLAIN_QUESTION ? question : guestQuestion(question), paths };
 }
 
 /**

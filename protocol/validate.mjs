@@ -2,7 +2,8 @@
 //
 //   1. validateRequest: the request file, against a workspace root the caller passes in.
 //   2. checkAnswer: the guest answer, read in fixed order: exit code, proof record, verdict line
-//      (as recognized by readVerdictLine).
+//      (as recognized by readVerdictLine); for a `plain_question` request checkPlainAnswer, the same
+//      order without the verdict line.
 //
 // Neither function throws, writes, starts a process or calls a model. Both return a plain value.
 
@@ -432,7 +433,14 @@ function ownField(run, field) {
   return Object.hasOwn(run, field) ? run[field] : undefined;
 }
 
-function readAnswer(run) {
+/** The reason of the state `answered`: the answer of a `plain_question` request was read. */
+export const ANSWERED_REASON = 'answer read, no verdict requested';
+
+/**
+ * The ordered evaluation. With `plain` (a `plain_question` request) the third step reads no verdict
+ * line: a readable, non-empty answer after exit code and proof record is `answered`.
+ */
+function readAnswer(run, plain = false) {
   if (!isPlainObject(run)) return { result: result('no_answer', null, 'run metadata missing') };
 
   // 1. exit code
@@ -448,6 +456,10 @@ function readAnswer(run) {
   //    exactly once, here
   const decoded = decodeAnswer(ownField(run, 'answer'));
   if (decoded.reason) return { result: result('no_answer', null, decoded.reason) };
+  if (plain && !decoded.text.isWellFormed()) {
+    return { result: result('no_answer', null, 'answer not valid UTF-8 (unreadable or truncated)') };
+  }
+  if (plain) return { result: result('answered', null, ANSWERED_REASON), text: decoded.text };
   const read = readVerdictLine(decoded.text);
   if (read.verdict === 'APPROVED') return { result: result('approved', 'APPROVED', read.reason), text: decoded.text };
   if (read.verdict === 'REVISE') return { result: result('revise', 'REVISE', read.reason), text: decoded.text };
@@ -651,4 +663,32 @@ export function checkAnswerWithFindings(run) {
     findings = { status: 'not_evaluable', items: [], discarded: [], notes: ['findings_not_evaluable'], open_items: [] };
   }
   return { ...base, findings };
+}
+
+/**
+ * The answer check of a `plain_question` request, in the same fixed order: exit code, proof record,
+ * then only whether the answer is readable and not empty. No verdict line and no findings line is
+ * read: a readable answer is `answered` (exit code 16, reason `ANSWERED_REASON`), whatever it says,
+ * also with a line `VERDICT: APPROVED`; it is never `approved` or `revise`. `findings` is null.
+ * @param {{exitCode: number, proof: object, answer: string|Uint8Array}} run
+ * @returns {{state: string, exit: number, verdict: null, reason: string, findings: null}}
+ */
+export function checkPlainAnswer(run) {
+  let base;
+  try {
+    base = readAnswer(run, true).result;
+  } catch {
+    base = result('error', null, 'answer check failed unexpectedly');
+  }
+  return { ...base, findings: null };
+}
+
+/**
+ * The answer check of a request type: `checkPlainAnswer` for `plain_question`, `checkAnswerWithFindings`
+ * for every other type (unchanged). The one place where a building block chooses between the two.
+ * @param {string|undefined} type the request type of the call
+ * @param {{exitCode: number, proof: object, answer: string|Uint8Array}} run
+ */
+export function checkAnswerOfType(type, run) {
+  return type === 'plain_question' ? checkPlainAnswer(run) : checkAnswerWithFindings(run);
 }

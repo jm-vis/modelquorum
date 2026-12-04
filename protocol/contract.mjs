@@ -1,8 +1,11 @@
 // The shared contract between a host and a guest, independent of any single tool.
 // Constants only. The checks live in `validate.mjs`.
 
-/** Request types, a fixed list. */
-export const REQUEST_TYPES = Object.freeze(['review', 'plan_discussion', 'second_opinion']);
+/**
+ * Request types, a fixed list. `plain_question` is no review: the guest gets the question of the
+ * request unchanged, without the review rubric, and its answer never gives a verdict.
+ */
+export const REQUEST_TYPES = Object.freeze(['review', 'plan_discussion', 'second_opinion', 'plain_question']);
 
 /** Request types that must name at least one path. A second opinion may be a bare question. */
 export const TYPES_REQUIRING_PATHS = Object.freeze(['review', 'plan_discussion']);
@@ -64,15 +67,28 @@ export const PROOF_FIELDS = Object.freeze([
 export const USAGE_FIELDS = Object.freeze(['input_tokens', 'output_tokens']);
 
 /**
- * Result states, each with exactly one exit code of the calling script. Codes start at 10 so a
- * crashed script (exit 1) is never read as a state.
+ * The result states of the three request types that ask for a verdict (`review`, `plan_discussion`,
+ * `second_opinion`), each with its exit code. `crosscheck`, `versions` and the self-tests know only
+ * these five.
  */
-export const RESULT_STATES = Object.freeze({
+export const VERDICT_REQUEST_STATES = Object.freeze({
   approved: 0,
   revise: 10,
   no_answer: 11,
   error: 12,
   skipped: 13,
+});
+
+/**
+ * Result states, each with exactly one exit code of the calling script. Codes start at 10 so a
+ * crashed script (exit 1) is never read as a state. `answered` (16) is the state of a
+ * `plain_question` request whose answer was read; a `plain_question` request never gives `approved`
+ * or `revise`, and the three other request types never give `answered` (14 and 15 are states of
+ * `panel`, 20 belongs to `versions`).
+ */
+export const RESULT_STATES = Object.freeze({
+  ...VERDICT_REQUEST_STATES,
+  answered: 16,
 });
 
 /**
@@ -106,11 +122,13 @@ export const CLASS_PREFIX = 'CLASS: ';
 /**
  * The review rubric: the criteria section (levels, questions, duty of proof, scope) and the form
  * section (the answer form of this protocol). The building blocks join the rubric to the question of
- * every request, after the request check, when they build the text for the guest
+ * every request of the types `review`, `plan_discussion` and `second_opinion` (never of a
+ * `plain_question` request), after the request check, when they build the text for the guest
  * (`tools/shared/recipe.mjs`, `requestFields`). The one text of the rubric is `REVIEW_RUBRIC`: the
  * criteria section, one line feed, the form section, without a final line feed (1597 UTF-16 code
  * units). The form section ends with the verdict sentence (`VERDICT_INSTRUCTION`), so the question
- * as the guest gets it ends with it; it is the last sentence of each recipe prompt too (Vibe appends
+ * as the guest gets it ends with it; it is the last sentence of the recipe prompt of these three
+ * types (`review`, `plan_discussion`, `second_opinion`) too (Vibe appends
  * its call reference when writing the request file). Only the
  * verdict line is binding; the rest of the answer is free text. Human-readable form:
  * `docs/review-levels.md`.

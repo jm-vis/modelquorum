@@ -148,8 +148,8 @@ const CALL_SPEC = Object.freeze({
   /** The request file, the root and the recipe options, from the options read. */
   request: (read) => ({ requestText: read.requestText, root: read.root, model: read.model, thinking: read.thinking, sessionId: read.sessionId }),
   check: () => null,
-  evaluate: ({ run, answer, answerOver, readSession, roots, helperRoots, resumedSession, priorSession, requestText }) => {
-    const evaluated = evaluateCodexRun({ stdout: run.stdout, stdoutValid: run.stdoutValid, stdoutComplete: run.stdoutComplete, answer, exitCode: run.exitCode, readSession, roots, helperRoots, resumedSession, priorSession, window: run.window, requestText });
+  evaluate: ({ run, answer, answerOver, readSession, roots, helperRoots, resumedSession, priorSession, requestText, requestType }) => {
+    const evaluated = evaluateCodexRun({ stdout: run.stdout, stdoutValid: run.stdoutValid, stdoutComplete: run.stdoutComplete, answer, exitCode: run.exitCode, readSession, roots, helperRoots, resumedSession, priorSession, window: run.window, requestText, requestType });
     // An answer file above the read limit was not read: no verdict, the source is incomplete
     // (`answerValid` false); a result that is `error` for another reason stays `error`.
     if (!answerOver || evaluated.state === 'error') return evaluated;
@@ -303,6 +303,7 @@ export function createRunner({ resolve, build = buildCall, readSession = readSes
       resumedSession,
       priorSession,
       requestText: written,
+      requestType: checked.request.type,
     });
     state.evaluated = true;
     return { ...evaluated, started: true, stdout: run.stdout, stderr: run.stderr, answer: answerText, ...marks, answerOfRound: ownField(evaluated, 'answerOfRound') === true };

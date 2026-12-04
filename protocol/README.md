@@ -14,7 +14,7 @@ check, and the file can neither set nor widen it.
 
 | Field | Type | Rule |
 |---|---|---|
-| `type` | string, required | `review`, `plan_discussion` or `second_opinion` |
+| `type` | string, required | `review`, `plan_discussion`, `second_opinion` or `plain_question` |
 | `tool` | string, required | `claude`, `codex` or `vibe` (a same-named folder in the workspace has no effect) |
 | `question` | string, required | not empty, at most `MAX_QUESTION_LENGTH` characters, no control characters except tab and line breaks |
 | `paths` | list of strings, required | at most `MAX_PATHS` distinct resolved paths (a duplicate counts once, so repeating a path never uses up the limit; the size of the request file still bounds the raw list); at least one for `review` and `plan_discussion` |
@@ -23,7 +23,9 @@ A single request has no number field. A number in any field is a wrong type; num
 only in the proof record.
 
 Request types: `review` (one verdict per round, fresh session), `plan_discussion` (several rounds
-in one session), `second_opinion` (a single question).
+in one session), `second_opinion` (a single question), `plain_question` (the question alone, no
+review and no verdict; see "Plain question"). A `plain_question` request follows the rules of
+`second_opinion` for the request file: `paths` may be empty, named paths are checked the same way.
 
 Paths are resolved with `realpath` and must lie inside the workspace root. Rejected: `..`
 segments, absolute paths outside the root, another drive, UNC paths, drive-relative paths, links
@@ -58,8 +60,8 @@ The answer of the guest is free text. Only the verdict line binds: one line that
     VERDICT: APPROVED
     VERDICT: REVISE
 
-The verdict instruction (`VERDICT_INSTRUCTION`) is the last sentence of each recipe prompt: "End
-your answer with exactly one of these lines: `VERDICT: APPROVED` or `VERDICT: REVISE`." Vibe
+The verdict instruction (`VERDICT_INSTRUCTION`) is the last sentence of each recipe prompt for
+`review`, `plan_discussion` or `second_opinion`: "End your answer with exactly one of these lines: `VERDICT: APPROVED` or `VERDICT: REVISE`." Vibe
 appends its call reference when writing the request file.
 
 Rules, all by exact string comparison, no pattern (`readVerdictLine`):
@@ -115,10 +117,16 @@ script (exit 1) is never read as a state.
 | `no_answer` | 11 | proof missing or invalid, empty or truncated answer, no valid verdict line |
 | `error` | 12 | non-zero exit code or error flag set |
 | `skipped` | 13 | the tool is not available on this machine; reported with its reason |
+| `answered` | 16 | only for a `plain_question` request: exit 0, complete proof, a readable answer that is not empty (see "Plain question") |
+
+A `plain_question` request never gives `approved` or `revise`; the three other request types never
+give `answered`. 14 and 15 are states of `panel`, 20 is the exit code of a due check of `versions`.
 
 ## Answer check
 
-Read in fixed order: exit code, then proof record, then the verdict line. Approval needs all of:
+For `plain_question`, the answer check is specified under "Plain question". For `review`,
+`plan_discussion` and `second_opinion`, the following rules apply in order: exit code, proof
+record, verdict line. Approval needs all of:
 exit code 0; a complete and valid proof record (error flag false, model named, duration above
 zero, finished without abort reason); proof values from the run metadata of the same call; the
 one verdict line of the final answer text (rules above) is `VERDICT: APPROVED`. Everything else is
@@ -180,6 +188,32 @@ Two optional line kinds before the verdict line. Neither is a finding, and neith
 line, or `null`); `open_items` holds the read open points in reading order, with `id`, `file`,
 `line`, `section` and `text`; `discarded` is in ascending line order.
 
+## Plain question
+
+A `plain_question` request is no review. The text for the guest is the question of the request,
+unchanged, and per tool at most the reference line of the call; no type line, no read rule, no file
+list (also not for named paths), no answer format, no rubric and no verdict sentence:
+
+| Tool | Text for the guest (`<Q>` the question, `<ref>` 32 hexadecimal digits, fresh for every call) |
+|---|---|
+| `claude` | `<Q>` |
+| `codex` | `<Q>`, line end, empty line, the line `Call reference: <ref> (it needs no answer).`, line end |
+| `vibe` | `<Q>`, line end, the line `Call reference (ignore this line): <ref>`, line end |
+
+A line end is a single `\n`. `<Q>` is the UTF-8 form of the field `question` as it is (an unpaired
+UTF-16 surrogate unit becomes U+FFFD). The reference line is what assigns the answer to its call.
+The argument list, the start check, the tool restriction, the sandbox, the environment and the
+assignment of the answer to the call are those of `second_opinion`; a `plain_question` request always
+runs in a fresh session.
+
+The answer check (`checkPlainAnswer`) reads in fixed order: exit code, proof record, whether the
+answer is readable. A readable answer that is not empty, with a complete and valid proof record
+(`abort_reason` `null`) and exit code 0, and that the building block assigned to this call, is
+`answered` with the reason `answer read, no verdict requested`. No verdict line and no finding line
+is read: a line `VERDICT: APPROVED` in the answer changes nothing. `no_answer`, `error` and `skipped`
+keep their reasons. A proof record counts for the call when it passes the proof check and the state
+is `answered`.
+
 ## Review rubric
 
 `REVIEW_RUBRIC` (`contract.mjs`) is a fixed text: the criteria section (`REVIEW_CRITERIA`: levels,
@@ -189,5 +223,7 @@ text, the sentence that this form overrides any other form the question asks for
 verdict sentence `VERDICT_INSTRUCTION`), without a final line feed: 1597 UTF-16 code units. A test
 holds it at most 1600 (a set limit, not a measured value).
 The building blocks put it after the question when they build the text for the guest, after the
-request check, so the question limit applies to the question of the request alone. Readable form:
+request check, so the question limit applies to the question of the request alone. Every request of
+the types `review`, `plan_discussion` and `second_opinion` carries the rubric; there is no switch to
+leave it out. `plain_question` is no review, carries no rubric and gives no verdict. Readable form:
 `docs/review-levels.md`.

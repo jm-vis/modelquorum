@@ -185,6 +185,10 @@ The command that is built (arguments are a list, nothing goes to stdin):
   round. The call also compares the session: the run record of a resumed session must name exactly
   the session id that was passed to `--resume` (`session_id`), otherwise the result is `error` with
   the reason `resumed session has another session id` and no verdict.
+- **Plain question:** a `plain_question` request starts a fresh session like `second_opinion`; the
+  request text is the question of the request unchanged, a line end and the call reference line,
+  without frame, path list and rubric (`protocol/README.md`, "Plain question"). On success, the
+  state is `answered`, without a verdict.
 - **One continuation of a session at a time (duty of the caller):** the run record names its
   session but nothing of the call it belongs to (its measured fields carry no request text and no
   reference), so two continuations of the same session at the same time could each find the run
@@ -460,7 +464,7 @@ The command that is built (arguments are a list, nothing goes to stdin):
   action the hostile file asked for.
 
 A result of the evaluation, once the run record is mapped, also carries `observations`, the raw
-values `modelquorum ask` checks for its block `run` (README.md, "Output (format 4)"), read from the
+values `modelquorum ask` checks for its block `run` (README.md, "Output (format 6)"), read from the
 same run record (`observationsOf` in `proof.mjs`): `route_provider` from
 `config.models[config.active_model].provider` (measured 2026-11-28 with mistral-vibe 3.1.5; the
 synthetic example run records in `tests/fixtures/vibe` do not carry `config.models`) and `cached_input_tokens`

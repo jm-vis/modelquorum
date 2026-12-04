@@ -1,6 +1,6 @@
 {
   "name": "modelquorum",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Let your AI coding tools consult each other: one leads, others review, read-only and with proof.",
   "keywords": [
     "ai-coding-tools",

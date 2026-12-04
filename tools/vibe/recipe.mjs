@@ -10,7 +10,7 @@
 import path from 'node:path';
 import { ownField } from '../shared/objects.mjs';
 import { isInside as isInsideLexical } from '../shared/paths.mjs';
-import { PLAIN_TOKEN, buildPrompt, listedPaths, refuse, requestFields } from '../shared/recipe.mjs';
+import { PLAIN_QUESTION, PLAIN_TOKEN, buildPrompt, listedPaths, refuse, requestFields } from '../shared/recipe.mjs';
 
 /**
  * Tools a guest may be given: the read tool, the only tool measured on 2026-11-20 with
@@ -117,7 +117,9 @@ export function buildCall(input) {
       '--max-turns', String(maxTurns),
     ];
     if (resumed) args.push('--resume', sessionId);
-    return { ok: true, args, promptText: buildPrompt(type, question, listed), resumed };
+    // A plain_question request: the question of the request and one line end; the call path appends
+    // the call reference line (`CALL_REFERENCE_PREFIX` of `call-path.mjs`) once, as for every type.
+    return { ok: true, args, promptText: type === PLAIN_QUESTION ? `${question}\n` : buildPrompt(type, question, listed), resumed };
   } catch {
     return refuse('request is not a validated request');
   }

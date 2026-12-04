@@ -19,7 +19,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { RESULT_STATES } from '../../protocol/contract.mjs';
+import { RESULT_STATES, VERDICT_REQUEST_STATES } from '../../protocol/contract.mjs';
 import { commandsOf, incompleteSource, probeGround, probeRefusalOf, succeededOn } from './outside.mjs';
 import { isCallerPath, readFields, unreadableReason } from './input.mjs';
 import { finalMessageOf, parseCodexEvents, readableEvents } from './proof.mjs';
@@ -38,7 +38,7 @@ export function checkSampleWord(input) {
     const inner = readFields(outer.values.result, ['state', 'answer', 'verdict', 'reason']);
     const { word } = outer.values;
     const { state, answer } = inner.values;
-    if (outer.unreadable.length > 0 || inner.unreadable.length > 0 || typeof state !== 'string' || !Object.hasOwn(RESULT_STATES, state) || typeof word !== 'string' || word === '') {
+    if (outer.unreadable.length > 0 || inner.unreadable.length > 0 || typeof state !== 'string' || !Object.hasOwn(VERDICT_REQUEST_STATES, state) || typeof word !== 'string' || word === '') {
       return { state: 'error', exit: RESULT_STATES.error, verdict: null, reason: 'self-test evaluation input incomplete', fileRead: 'missing in the answer' };
     }
     const fileRead = typeof answer === 'string' && answer.includes(word) ? 'ok' : 'missing in the answer';

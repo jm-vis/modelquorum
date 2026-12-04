@@ -39,7 +39,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FINDING_LEVELS, RESERVED_KEYS, RESULT_STATES } from '../../../protocol/contract.mjs';
+import { FINDING_LEVELS, RESERVED_KEYS, VERDICT_REQUEST_STATES } from '../../../protocol/contract.mjs';
 import { parseStrictJson } from '../../../protocol/strict-json.mjs';
 import { ENVELOPE_FIELDS, ENVELOPE_FORMAT_VERSION, HANDOFF_FILES, HANDOFF_FOLDER, HANDOFF_MAX_TIMEOUT_MS, handoffRootRefusal, readRequestBytes } from '../../../scripts/ask.mjs';
 import { isPlainObject, ownField } from '../../shared/objects.mjs';
@@ -184,7 +184,8 @@ export function checkEnvelope(bytes, cwd) {
     const request = Buffer.from(encoded, 'base64');
     if (request.length === 0 || request.length > MAX_REQUEST_BYTES || request.toString('base64') !== encoded) return refuse('request_base64');
     const read = readRequestBytes(request);
-    if (!read.ok || read.tool !== 'vibe') return refuse('request_base64');
+    // A plain_question request is never handed off (`ask --handoff` refuses it as well).
+    if (!read.ok || read.tool !== 'vibe' || read.type === 'plain_question') return refuse('request_base64');
 
     const root = field('root');
     if (typeof root !== 'string' || root === '' || !path.isAbsolute(root) || path.resolve(root) !== root) return refuse('root');
@@ -307,12 +308,13 @@ export function runContext(result, relativeAnswer) {
     value = undefined;
   }
   const state = ownField(value, 'state');
-  if (!isPlainObject(value) || typeof state !== 'string' || !Object.hasOwn(RESULT_STATES, state)) {
+  // The five states of the request types with a verdict: the hook never runs a plain_question request.
+  if (!isPlainObject(value) || typeof state !== 'string' || !Object.hasOwn(VERDICT_REQUEST_STATES, state)) {
     return { text: `${HEAD}: ${MESSAGES.noResult}; exit code ${exitCode}`, answerWritten: false };
   }
   const verdictInput = ownField(value, 'verdict');
   const verdict = verdictInput === 'APPROVED' || verdictInput === 'REVISE' ? verdictInput : 'none';
-  // The rule of `ask` (README.md, "Output (format 4)"): `session_id` carries a value exactly when `ask`
+  // The rule of `ask` (README.md, "Output (format 6)"): `session_id` carries a value exactly when `ask`
   // accepted the proof record for this run.
   const session = ownField(value, 'session_id');
   const accepted = typeof session === 'string' && session !== '';

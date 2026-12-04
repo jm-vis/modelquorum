@@ -2,14 +2,17 @@
 
 The readable form of the review rubric. The text a guest receives is `REVIEW_RUBRIC` in
 `protocol/contract.mjs`; this page explains it and does not replace it. Its version in the output of
-`modelquorum ask` is `rubric_id`: `sha256:` and the SHA-256 of the UTF-8 bytes of that text.
+`modelquorum ask` is `rubric_id`: `sha256:` and the SHA-256 of the UTF-8 bytes of that text (`null`
+for a `plain_question` request).
 
 ## How the rubric reaches the guest
 
 The building block checks the request first, with the question limit of the protocol (4000 UTF-16
 code units). When it builds the text for the guest, it puts the rubric (1597 UTF-16 code units)
 after the question, separated by an empty line (`requestFields` in `tools/shared/recipe.mjs`, used
-by the recipes of Claude Code, Codex and Mistral Vibe). There is no option to leave it out. The
+by the recipes of Claude Code, Codex and Mistral Vibe). Every request of the types `review`,
+`plan_discussion` and `second_opinion` carries the rubric; there is no switch to leave it out.
+`plain_question` is no review, carries no rubric and gives no verdict. The
 rubric has two parts: the criteria section (levels, questions, duty of proof, scope) and the form
 section (the answer form of the protocol). The form section asks that each `MUST` text end with the
 smallest fix as literal replacement text ("Each MUST text ends with the smallest fix as literal

@@ -42,7 +42,8 @@
 //                       empty)
 //   MQ_VIBE_EXIT        exit code in modes answer and delay (default 0)
 //   MQ_VIBE_LOG         file that receives the arguments, the working directory, the stdin text
-//                       and the content of the request file it was started with
+//                       and the content of the request file it was started with (also its bytes as
+//                       base64, `promptBase64`)
 //   MQ_VIBE_STARTS      file that gets one line with the arguments appended for every start
 //   MQ_VIBE_READY       file written when the stand-in has done its output and waits (hang modes);
 //                       it holds the process id, so a test can prove the process is gone later
@@ -112,12 +113,15 @@ function play() {
   if (env.MQ_VIBE_STARTS) fs.appendFileSync(env.MQ_VIBE_STARTS, `${JSON.stringify(argv)}\n`);
   if (env.MQ_VIBE_LOG) {
     let prompt = null;
+    let promptBase64 = null;
     try {
-      prompt = fs.readFileSync(promptFile, 'utf8');
+      const bytes = fs.readFileSync(promptFile);
+      prompt = bytes.toString('utf8');
+      promptBase64 = bytes.toString('base64');
     } catch {
       // the log says null when the request file could not be read
     }
-    fs.writeFileSync(env.MQ_VIBE_LOG, JSON.stringify({ argv, cwd: process.cwd(), stdin: Buffer.concat(chunks).toString('utf8'), stdinEnded, probe: /^(?:MQ_PROBE_VARIABLE|[Pp][Aa][Tt][Hh]|NoDefaultCurrentDirectoryInExePath)$/.test(env.MQ_VIBE_PROBE ?? '') ? env[env.MQ_VIBE_PROBE] ?? null : null, promptFile, outputDir, prompt }));
+    fs.writeFileSync(env.MQ_VIBE_LOG, JSON.stringify({ argv, cwd: process.cwd(), stdin: Buffer.concat(chunks).toString('utf8'), stdinEnded, probe: /^(?:MQ_PROBE_VARIABLE|[Pp][Aa][Tt][Hh]|NoDefaultCurrentDirectoryInExePath)$/.test(env.MQ_VIBE_PROBE ?? '') ? env[env.MQ_VIBE_PROBE] ?? null : null, promptFile, outputDir, prompt, promptBase64 }));
   }
 
   // With MQ_VIBE_STAMP the run record and the entries of the last round carry the times of this run.

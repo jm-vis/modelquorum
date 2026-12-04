@@ -35,7 +35,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { PROOF_FIELDS, RESERVED_KEYS, RESULT_STATES, TOOLS, USAGE_FIELDS } from '../protocol/contract.mjs';
+import { PROOF_FIELDS, RESERVED_KEYS, RESULT_STATES, TOOLS, USAGE_FIELDS, VERDICT_REQUEST_STATES } from '../protocol/contract.mjs';
 import { parseStrictJson, StrictJsonError } from '../protocol/strict-json.mjs';
 import { decodeStrict, readBoundedFile } from '../tools/codex/session.mjs';
 import { isPlainObject, ownField } from '../tools/shared/objects.mjs';
@@ -241,7 +241,8 @@ export function checkEntry(value) {
       if (problem !== null) return refusedAs(field, problem);
     }
     if (value.guest === value.host) return refusedAs('guest', 'must differ from host');
-    const stateProblem = textProblem(value.state) ?? (Object.hasOwn(RESULT_STATES, value.state) ? null : 'unknown state');
+    // The five states of the request types with a verdict: `answered` is no state of an entry.
+    const stateProblem = textProblem(value.state) ?? (Object.hasOwn(VERDICT_REQUEST_STATES, value.state) ? null : 'unknown state');
     if (stateProblem !== null) return refusedAs('state', stateProblem);
     if (value.verdict !== null && value.verdict !== 'APPROVED' && value.verdict !== 'REVISE') return refusedAs('verdict', 'must be APPROVED, REVISE or null');
     if (value.state === 'skipped') {

@@ -6,7 +6,7 @@
 // it. Nothing here throws for bad input; a refusal is a result with a fixed reason text.
 
 import { ownField } from '../shared/objects.mjs';
-import { PLAIN_TOKEN, buildPrompt, listedPaths, refuse, requestFields } from '../shared/recipe.mjs';
+import { PLAIN_QUESTION, PLAIN_TOKEN, buildPrompt, listedPaths, refuse, requestFields } from '../shared/recipe.mjs';
 
 /**
  * Tools a guest may be given: the read tool, the only built-in tool measured on 2026-11-20 with
@@ -75,7 +75,8 @@ export function buildCall(input) {
       if (typeof sessionId !== 'string' || !PLAIN_TOKEN.test(sessionId)) return refuse('session reference must be a plain token');
       args.push('--resume', sessionId);
     }
-    return { ok: true, args, stdin: buildPrompt(type, question, listed) };
+    // A plain_question request: the text for the guest is the question of the request alone.
+    return { ok: true, args, stdin: type === PLAIN_QUESTION ? question : buildPrompt(type, question, listed) };
   } catch {
     return refuse('request is not a validated request');
   }

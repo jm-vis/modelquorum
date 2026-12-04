@@ -3,7 +3,7 @@
 // merely somewhere in the output. A run in any other state is passed through unchanged.
 // Nothing here throws for bad input.
 
-import { RESULT_STATES } from '../../protocol/contract.mjs';
+import { RESULT_STATES, VERDICT_REQUEST_STATES } from '../../protocol/contract.mjs';
 import { parseClaudeOutput } from './proof.mjs';
 import { ownField } from '../shared/objects.mjs';
 
@@ -17,7 +17,7 @@ export function checkSampleWord(input) {
     const word = ownField(input, 'word');
     const state = ownField(result, 'state');
     const stdout = ownField(result, 'stdout');
-    if (typeof state !== 'string' || !Object.hasOwn(RESULT_STATES, state) || typeof word !== 'string' || word === '') {
+    if (typeof state !== 'string' || !Object.hasOwn(VERDICT_REQUEST_STATES, state) || typeof word !== 'string' || word === '') {
       return { state: 'error', exit: RESULT_STATES.error, verdict: null, reason: 'self-test evaluation input incomplete', fileRead: 'missing in the answer' };
     }
     const output = parseClaudeOutput(stdout);

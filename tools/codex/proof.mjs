@@ -12,7 +12,7 @@
 
 import path from 'node:path';
 import { RESERVED_KEYS, RESULT_STATES } from '../../protocol/contract.mjs';
-import { checkAnswerWithFindings, readFindings } from '../../protocol/validate.mjs';
+import { checkAnswerOfType, readFindings } from '../../protocol/validate.mjs';
 import { parseStrictJson } from '../../protocol/strict-json.mjs';
 import { PROFILE_NAME, REQUIRED_FEATURE } from './recipe.mjs';
 import { THREAD_ID, readRound, readSessionLines } from './session.mjs';
@@ -489,8 +489,10 @@ export function evaluateProbeRun(run) {
  *   3. the proof fields of the session file come from the section of this round (`readRound`):
  *      the whole file of a fresh thread, what was added after `priorSession` for a resumed one
  *   4. the protocol check of exit code, proof and the verdict line of the answer file
- *   5. a verdict counts only when the answer file holds exactly the final message of this run in
- *      the output (`finalMessageOf`)
+ *      (`checkAnswerOfType`: for a `plain_question` request no verdict line is read, and a readable
+ *      answer is `answered`)
+ *   5. a verdict, and `answered`, count only when the answer file holds exactly the final message of
+ *      this run in the output (`finalMessageOf`)
  *
  * A deviation of the boundary is `error`. A session file that cannot be found or read, that
  * carries no turn, or that does not show one complete round of this run, output that was not decoded
@@ -504,7 +506,8 @@ export function evaluateProbeRun(run) {
  *   thread id passed to `resume` (undefined for a fresh thread); `priorSession`: the text of the
  *   session file of that thread read before the start (resumed thread only); `window`: the wall
  *   clock window of the guest process, measured by the caller; `requestText`: the request text
- *   this call wrote to stdin, with its call reference (the round must carry it exactly)
+ *   this call wrote to stdin, with its call reference (the round must carry it exactly);
+ *   `requestType`: the request type of the call (`plain_question` reads no verdict line)
  * @returns {{state: string, exit: number, verdict: string|null, reason: string, findings: object, proof: object|undefined, observations?: object}}
  *   `observations`: `observationsOf` of the same evidence as the proof record, on every result after
  *   the proof record of the round was mapped; `answerOfRound`: on the same results, true only when
@@ -525,6 +528,7 @@ export function evaluateCodexRun(run) {
     const priorSession = ownField(run, 'priorSession');
     const window = ownField(run, 'window');
     const requestText = ownField(run, 'requestText');
+    const requestType = ownField(run, 'requestType');
 
     const events = parseCodexEvents(stdout);
     let all;
@@ -574,12 +578,13 @@ export function evaluateCodexRun(run) {
     const final = finalMessageOf(events);
     const answerOfRound = stdoutValid === true && stdoutComplete === true && final.ok && answerText(answer) === final.text;
     const bound = { proof, observations, answerOfRound };
-    const base = checkAnswerWithFindings({ exitCode, proof, answer });
+    const base = checkAnswerOfType(requestType, { exitCode, proof, answer });
     if (base.state === 'error') return { ...base, ...bound };
     if (stdoutValid !== true) return { ...outcome('no_answer', 'output is not valid UTF-8'), ...bound };
     if (stdoutComplete !== true) return { ...outcome('no_answer', 'the output is not complete'), ...bound };
     if (sessionProblem !== undefined) return { ...outcome('no_answer', sessionProblem), ...bound };
-    if (base.verdict !== null) {
+    // Rule 5 for a verdict and for `answered` (a plain_question request) alike.
+    if (base.verdict !== null || base.state === 'answered') {
       if (!final.ok) return { ...outcome('no_answer', final.reason), ...bound };
       if (!answerOfRound) return { ...outcome('no_answer', 'answer file is not the final message of this run'), ...bound };
     }

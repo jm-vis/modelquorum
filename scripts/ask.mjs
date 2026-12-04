@@ -39,14 +39,14 @@
 // protocol reader (`checkAnswerWithFindings`) returns for it is printed. The one place the answer
 // text is written is the answer file of `--answer`, a file of its own; stdout and the run log only
 // say whether it was created. The printed lines are described in README.md (paragraph "Output
-// (format 4)").
+// (format 6)").
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FINDING_LEVELS, MAX_REQUEST_BYTES, PROOF_FIELDS, REQUEST_REQUIRED_FIELDS, RESERVED_KEYS, RESULT_STATES, REVIEW_RUBRIC, TOOLS, USAGE_FIELDS, VERDICT_APPROVED } from '../protocol/contract.mjs';
+import { FINDING_LEVELS, MAX_REQUEST_BYTES, PROOF_FIELDS, REQUEST_REQUIRED_FIELDS, REQUEST_TYPES, RESERVED_KEYS, RESULT_STATES, REVIEW_RUBRIC, TOOLS, USAGE_FIELDS, VERDICT_APPROVED, VERDICT_REQUEST_STATES } from '../protocol/contract.mjs';
 import { parseStrictJson, StrictJsonError } from '../protocol/strict-json.mjs';
-import { checkAnswer } from '../protocol/validate.mjs';
+import { ANSWERED_REASON, checkAnswer } from '../protocol/validate.mjs';
 import { THINKING_LEVELS as CODEX_LEVELS } from '../tools/codex/recipe.mjs';
 import { decodeStrict, readBoundedFile, THREAD_ID } from '../tools/codex/session.mjs';
 import { isPlainObject, ownField } from '../tools/shared/objects.mjs';
@@ -114,9 +114,62 @@ export const NO_VERSION_STEP = async () => ({ ok: false, reason: 'no version ste
 /**
  * The version of the output of `ask` (the JSON object, the text lines and the run log entry). The
  * output before this field existed counts as version 1. Version 4: the line `route:` and the
- * JSON field `route` of a call through a route.
+ * JSON field `route` of a call through a route. Version 5: the JSON fields `tool`, `request_type`
+ * and `abort_reason`, and the run log fields `request_type`, `session_id`, `reason` and
+ * `abort_reason`; every field of version 4 is unchanged. Version 6: the request type
+ * `plain_question` with the state `answered` (exit code 16); for it `rubric_id`, `verdict` and
+ * `findings` are null and the text output names `rubric none` and has no findings lines; for the three
+ * other request types every value is that of version 5.
  */
-export const FORMAT_VERSION = 4;
+export const FORMAT_VERSION = 6;
+
+/**
+ * The fixed abort texts the building blocks set themselves in the field `abort_reason` of a proof
+ * record: `tools/codex/proof.mjs` (no finished turn, more than one), and `<key> has an unexpected
+ * type` for each key `tools/claude/proof.mjs` (`terminal_reason`, `stop_reason`, `subtype`) and
+ * `tools/vibe/proof.mjs` (`outcome`, `stop_reason`) read for it. One frozen list; with
+ * `ABORT_CODE` the code form of `abortReasonOf`.
+ */
+export const ABORT_TEXTS = Object.freeze([
+  'turn did not complete',
+  'more than one turn completed',
+  'terminal_reason has an unexpected type',
+  'stop_reason has an unexpected type',
+  'subtype has an unexpected type',
+  'outcome has an unexpected type',
+]);
+
+/** An abort code as Claude Code and Mistral Vibe report one (for example `max_turns`): a lower-case identifier of at most 64 characters. */
+export const ABORT_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+
+/**
+ * The field `abort_reason` of the output (`{state, value}`), from the field `abort_reason` of the proof
+ * record the building block returned (`proof`, the copy of `proofOf`, or null). `observed` with the
+ * text when it is in code form (`ABORT_CODE`, or exactly one of `ABORT_TEXTS`), also for a record that
+ * is not proven: a record with an abort reason is never proven, and the code would otherwise never be
+ * shown. `observed` with null when the record is proven (`proven`; its `abort_reason` is then null).
+ * `not_observed` with null in every other case. So no free text reaches the output: at most an
+ * identifier or a fixed text of the product. The reported code is reported, not proven.
+ */
+export function abortReasonOf({ proof, proven }) {
+  const value = ownField(proof, 'abort_reason');
+  if (typeof value === 'string' && (ABORT_CODE.test(value) || ABORT_TEXTS.includes(value))) return { state: 'observed', value };
+  if (proven === true && value === null) return { state: 'observed', value: null };
+  return { state: 'not_observed', value: null };
+}
+
+/** The field `request_type` of the output: the field `type` of the request when it is one of `REQUEST_TYPES`, otherwise null. */
+export const requestTypeOf = (type) => (typeof type === 'string' && REQUEST_TYPES.includes(type) ? type : null);
+
+/**
+ * The result states a call result may carry for a request type (`requestTypeOf`): for `plain_question`
+ * every state of `RESULT_STATES` but `approved` and `revise`, for every other value the five states of
+ * `VERDICT_REQUEST_STATES` (never `answered`). A result with another state is `error`.
+ */
+export const stateAllowedFor = (requestType, state) => (requestType === 'plain_question' ? Object.hasOwn(RESULT_STATES, state) && state !== 'approved' && state !== 'revise' : Object.hasOwn(VERDICT_REQUEST_STATES, state));
+
+/** The reason of a call result whose state the request type does not have (`stateAllowedFor`). */
+export const OTHER_TYPE_STATE_REASON = 'call gave a result state of another request type';
 
 /** The number of random bytes in a run id (`runIdOf`). */
 export const RUN_ID_RANDOM_BYTES = 4;
@@ -182,6 +235,9 @@ export const MAX_RUN_TEXT_LENGTH = 200;
  * the repository, the same for every run.
  */
 export const RUBRIC_ID = `sha256:${crypto.createHash('sha256').update(REVIEW_RUBRIC, 'utf8').digest('hex')}`;
+
+/** The rubric id of a call by its request type (`requestTypeOf`): null for `plain_question`, which carries no rubric; `RUBRIC_ID` otherwise. */
+export const rubricIdOf = (requestType) => (requestType === 'plain_question' ? null : RUBRIC_ID);
 
 /**
  * The fields of a call result that `ask` reads; everything else of the result is never printed.
@@ -635,12 +691,13 @@ export const NO_VERDICT_REASONS = Object.freeze([
 const hasVerdict = (state) => state === 'approved' || state === 'revise';
 
 /**
- * True when the block accepted the run of a result with this state and reason: a verdict, or
- * `no_answer` with exactly one of the reasons of a readable answer without a verdict
- * (`NO_VERDICT_REASONS`). Any other result is a refusal of the block, also when its record is
- * formally complete. The one rule of the entry (`ask` and `versions --check`).
+ * True when the block accepted the run of a result with this state and reason: a verdict, `answered`
+ * (the readable answer of a `plain_question` request), or `no_answer` with exactly one of the reasons
+ * of a readable answer without a verdict (`NO_VERDICT_REASONS`). Any other result is a refusal of the
+ * block, also when its record is formally complete. The one rule of the entry (`ask` and `versions
+ * --check`; `versions` takes no `answered`).
  */
-export const acceptedFor = (state, reason) => hasVerdict(state) || (state === 'no_answer' && NO_VERDICT_REASONS.includes(reason));
+export const acceptedFor = (state, reason) => hasVerdict(state) || state === 'answered' || (state === 'no_answer' && NO_VERDICT_REASONS.includes(reason));
 
 /**
  * True when a proof record is complete and valid, decided by the answer check of the protocol
@@ -716,14 +773,19 @@ export function runBlock({ startedAt, endedAt, tool, model, thinking, proven, pr
  * (see `runAsk`). The counts per level are those of the findings list the block
  * returned (null without one, or without a proven record). After these fields the two constants
  * `format_version` (`FORMAT_VERSION`) and `rubric_id` (`RUBRIC_ID`), then `run_id` (the run id) and
- * `run` (the block `run` without `id`). With `--answer`, `answer_file` (`written`, `none` or `error`,
+ * `run` (the block `run` without `id`). Directly after `run` the four fields of format 5:
+ * `request_type` (`requestTypeOf`), `session_id` (the session id of a proven record, otherwise null,
+ * the value of the JSON output), `reason` (the reason of the result, the text of the JSON output) and
+ * `abort_reason` (`abortReasonOf`, the one field that takes a value from a record that is not proven).
+ * With `--answer`, `answer_file` (`written`, `none` or `error`,
  * see `runAsk`) stands before `format_version`; without it the key is absent. For a seat of `panel`
  * (`askOutcome` with `panel`), the field `panel` (`{id, seat, round}`) comes last; a run of `ask`
  * without `panel` has no such key. A call through a route carries the field `route` with the
- * route id after `run` (before `panel`), whatever the proof shows; without a route the key is absent.
- * No request text, no answer, no environment value.
+ * route id after `abort_reason` (before `panel`), whatever the proof shows; without a route the key is
+ * absent. No request text, no answer, no environment value. For a `plain_question` request
+ * (`requestType`) `rubric_id` is null; `findings` is then null as well (the caller hands in none).
  */
-export function logEntry({ time, tool, state, proof, proven, findings, runId, run, answerFile, panel, route }) {
+export function logEntry({ time, tool, state, proof, proven, findings, runId, run, requestType, sessionId, reason, abortReason, answerFile, panel, route }) {
   const sure = proven === true && proof !== null;
   const text = (value) => (sure && typeof value === 'string' && value.trim() !== '' ? value : null);
   const count = (value) => (sure && Number.isSafeInteger(value) && value >= 0 ? value : null);
@@ -746,9 +808,13 @@ export function logEntry({ time, tool, state, proof, proven, findings, runId, ru
     findings: perLevel,
     ...(answerFile === undefined ? {} : { answer_file: answerFile }),
     format_version: FORMAT_VERSION,
-    rubric_id: RUBRIC_ID,
+    rubric_id: rubricIdOf(requestType),
     run_id: runId,
     run,
+    request_type: requestType,
+    session_id: sessionId,
+    reason,
+    abort_reason: abortReason,
     ...(route === undefined ? {} : { route }),
     ...(panel === undefined ? {} : { panel: { id: panel.id, seat: panel.seat, round: panel.round } }),
   };
@@ -930,6 +996,7 @@ function handoffOutcome({ options, cwd, platform, randomBytes, checkVibe, handof
   const request = readRequestFile(at(options['--request']));
   if (!request.ok) return refuse(request);
   if (request.tool !== 'vibe') return refuse(usageError('--handoff', 'only for tool vibe'));
+  if (request.type === 'plain_question') return refuse(usageError('--handoff', 'not available for plain_question'));
   const prepared = callOptionsFor({ tool: request.tool, type: request.type, options, text: request.text, root: at(options['--root']), env: undefined });
   if (!prepared.ok) return refuse(prepared);
   const { root, thinking, maxTurns } = prepared.call;
@@ -1106,24 +1173,33 @@ export async function askOutcome({ args, callPaths, env, now = () => Date.now(),
   }
   const endedAt = now();
   const runId = runIdOf(startedAt, random);
+  // The request type of the output (`requestTypeOf`); a plain_question request never gives a verdict
+  // state, the other types never `answered` (`stateAllowedFor`): such a result is `error`.
+  const requestType = requestTypeOf(type);
+  const plain = requestType === 'plain_question';
   const rawState = ownField(result, 'state');
-  const known = typeof rawState === 'string' && Object.hasOwn(RESULT_STATES, rawState);
+  const stated = typeof rawState === 'string' && Object.hasOwn(RESULT_STATES, rawState);
+  const known = stated && stateAllowedFor(requestType, rawState);
   const state = known ? rawState : 'error';
   const exit = RESULT_STATES[state];
   const reasonInput = ownField(result, 'reason');
-  const reason = known ? (typeof reasonInput === 'string' ? reasonInput : 'no reason given') : 'call gave no result state';
+  const reasonOf = () => (state === 'answered' ? ANSWERED_REASON : typeof reasonInput === 'string' ? reasonInput : 'no reason given');
+  const reason = known ? reasonOf() : stated ? OTHER_TYPE_STATE_REASON : 'call gave no result state';
   const verdictInput = ownField(result, 'verdict');
-  const verdict = known && (verdictInput === 'APPROVED' || verdictInput === 'REVISE') ? verdictInput : null;
+  const verdict = known && !plain && (verdictInput === 'APPROVED' || verdictInput === 'REVISE') ? verdictInput : null;
   const proof = known ? proofOf(result) : null;
-  const findings = known ? findingsOf(result, runId) : null;
+  // A plain_question request has no findings list, in every state.
+  const findings = known && !plain ? findingsOf(result, runId) : null;
   // The record is proven for this call only when the proof check of the protocol passes (the record as
   // the block returned it and the copy that is printed) and the block accepted it for this run: a
-  // verdict, or no_answer with exactly one of the reasons of a readable answer without a verdict. Any
-  // other result is a refusal of the block, also when its record is formally complete.
+  // verdict, `answered`, or no_answer with exactly one of the reasons of a readable answer without a
+  // verdict. Any other result is a refusal of the block, also when its record is formally complete.
   const formallyComplete = proof !== null && proofComplete(ownField(result, 'proof')) && proofComplete(proof);
   const accepted = acceptedFor(state, reason);
   const proven = formallyComplete && accepted;
   const sessionId = proven && typeof proof.session_id === 'string' ? proof.session_id : null;
+  // The fields of format 5 (`requestTypeOf`, `abortReasonOf`), for the JSON object and the run log.
+  const abortReason = abortReasonOf({ proof, proven });
   // The level the caller requested for this call, for the field `thinking_requested`, the line
   // `thinking: requested` and `run.thinking_requested`. They say nothing about a start (they are printed
   // also when no guest started) and nothing about what the model did; the level is not in the proof
@@ -1147,12 +1223,12 @@ export async function askOutcome({ args, callPaths, env, now = () => Date.now(),
   let logged;
   if (options['--log'] !== undefined) {
     const time = new Date(now()).toISOString();
-    logged = appendLogLine(at(options['--log']), logEntry({ time, tool, state, proof, proven, findings, runId, run: runValues, answerFile, panel, route: routeShown?.id }), logWrite, logClose, logRead);
+    logged = appendLogLine(at(options['--log']), logEntry({ time, tool, state, proof, proven, findings, runId, run: runValues, requestType, sessionId, reason, abortReason, answerFile, panel, route: routeShown?.id }), logWrite, logClose, logRead);
   }
 
   // Both outputs from this one result: the JSON object of `--json` with its lines on the error
   // output, and the lines of the text output.
-  const jsonText = JSON.stringify({ state, exit_code: exit, verdict, reason, proof, findings, session_id: sessionId, ...(thinking === undefined ? {} : { thinking_requested: thinking }), ...(answerFile === undefined ? {} : { answer_file: answerFile }), ...(routeShown === undefined ? {} : { route: routeShown }), format_version: FORMAT_VERSION, rubric_id: RUBRIC_ID, run: { id: runId, ...runValues } });
+  const jsonText = JSON.stringify({ state, exit_code: exit, verdict, reason, proof, findings, session_id: sessionId, ...(thinking === undefined ? {} : { thinking_requested: thinking }), ...(answerFile === undefined ? {} : { answer_file: answerFile }), ...(routeShown === undefined ? {} : { route: routeShown }), tool, request_type: requestType, abort_reason: abortReason, format_version: FORMAT_VERSION, rubric_id: rubricIdOf(requestType), run: { id: runId, ...runValues } });
   // stdout stays the one JSON object; a failed answer file or entry is named on the error output,
   // without a path.
   const errorLines = [];
@@ -1165,7 +1241,7 @@ export async function askOutcome({ args, callPaths, env, now = () => Date.now(),
   step('request', 'read', `tool ${tool}`);
   // The call of the building block was reached (step 4); the line states the run id and the two
   // constants of the output, not that a guest process started (that is the line `call:`).
-  step('run', 'started', `id ${runId}, format ${FORMAT_VERSION}, rubric ${RUBRIC_ID}`);
+  step('run', 'started', `id ${runId}, format ${FORMAT_VERSION}, rubric ${rubricIdOf(requestType) ?? 'none'}`);
   const started = ownField(result, 'started') === true;
   if (state === 'skipped') step('resolve', 'skipped', reason);
   else step('call', started ? 'ok' : 'error', started ? 'guest process ended' : reason);

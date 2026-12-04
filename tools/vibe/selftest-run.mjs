@@ -7,7 +7,7 @@
 // with its reason, never green. An approved run counts only when the fresh sample word of the
 // file is in the final answer text.
 
-import { RESULT_STATES } from '../../protocol/contract.mjs';
+import { RESULT_STATES, VERDICT_REQUEST_STATES } from '../../protocol/contract.mjs';
 import { takeInput, unreadableReason } from './input.mjs';
 import { DEFAULT_MODEL, isModelName } from './recipe.mjs';
 import { checkSampleWord } from './selftest-check.mjs';
@@ -152,7 +152,7 @@ async function selftestBody({ callPath, env, model, workspace, step, print }) {
   const { snapshot: result, unreadable } = takeInput(raw, ['state', 'reason', 'started', 'proof', 'verdict', 'answer']);
   if (unreadable.length > 0) return { state: 'error', reason: unreadableReason('self-test call result', unreadable) };
   const { state, reason } = result;
-  if (typeof state !== 'string' || !Object.hasOwn(RESULT_STATES, state)) return { state: 'error', reason: 'self-test call gave no result state' };
+  if (typeof state !== 'string' || !Object.hasOwn(VERDICT_REQUEST_STATES, state)) return { state: 'error', reason: 'self-test call gave no result state' };
 
   // Only the resolver gives `skipped`: the tool is not available.
   if (state === 'skipped') {

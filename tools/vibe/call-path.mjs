@@ -379,6 +379,7 @@ export function createCallPath({ resolve, build = buildCall, now = () => perform
       resumedSession: call.resumed === true ? sessionId : undefined,
       stdoutValid: run.stdoutValid,
       exportValid: record === undefined ? undefined : record.valid,
+      requestType: checked.request.type,
     });
     state.evaluated = true;
     return { ...evaluated, started: true, stdout: run.stdout, exportText, stderr: run.stderr, ...sourcesOf(sources), ...runBindingOf(sources) };

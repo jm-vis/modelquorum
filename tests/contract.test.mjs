@@ -19,7 +19,7 @@ import { validateRequest } from '../protocol/validate.mjs';
 import { makeWorkspace, validRequest } from './helpers.mjs';
 
 test('request types come from the fixed list', () => {
-  assert.deepEqual([...REQUEST_TYPES], ['review', 'plan_discussion', 'second_opinion']);
+  assert.deepEqual([...REQUEST_TYPES], ['review', 'plan_discussion', 'second_opinion', 'plain_question']);
 });
 
 test('tool names come from the fixed list', () => {
@@ -42,8 +42,8 @@ test('finding levels are MUST, SHOULD, MAY', () => {
   assert.deepEqual([...FINDING_LEVELS], ['MUST', 'SHOULD', 'MAY']);
 });
 
-test('five result states, each with exactly one distinct exit code', () => {
-  assert.deepEqual(Object.keys(RESULT_STATES).sort(), ['approved', 'error', 'no_answer', 'revise', 'skipped']);
+test('six result states, each with exactly one distinct exit code', () => {
+  assert.deepEqual(Object.keys(RESULT_STATES).sort(), ['answered', 'approved', 'error', 'no_answer', 'revise', 'skipped']);
   const codes = Object.values(RESULT_STATES);
   assert.equal(new Set(codes).size, codes.length);
   for (const code of codes) assert.ok(Number.isInteger(code) && code >= 0 && code <= 255);
@@ -54,7 +54,13 @@ test('five result states, each with exactly one distinct exit code', () => {
 });
 
 test('exit codes are exactly the contract numbers', () => {
-  assert.deepEqual({ ...RESULT_STATES }, { approved: 0, revise: 10, no_answer: 11, error: 12, skipped: 13 });
+  assert.deepEqual({ ...RESULT_STATES }, { approved: 0, revise: 10, no_answer: 11, error: 12, skipped: 13, answered: 16 });
+});
+
+test('the five states of the request types with a verdict are the states before answered, with the same exit codes', async () => {
+  const { VERDICT_REQUEST_STATES } = await import('../protocol/contract.mjs');
+  assert.deepEqual({ ...VERDICT_REQUEST_STATES }, { approved: 0, revise: 10, no_answer: 11, error: 12, skipped: 13 });
+  assert.ok(Object.isFrozen(VERDICT_REQUEST_STATES));
 });
 
 test('result state table is frozen', () => {

@@ -163,6 +163,7 @@ lineupRefusal('extra field at the top level with a dot and a line break in its k
 // 3. type
 accepted('type review is accepted', validLineup());
 lineupRefusal('type plan_discussion is refused', validLineup({ type: 'plan_discussion' }), 'type', 'only review is allowed');
+lineupRefusal('type plain_question is refused', validLineup({ type: 'plain_question' }), 'type', 'only review is allowed');
 lineupRefusal('type with other text is refused', validLineup({ type: 'summary' }), 'type', 'only review is allowed');
 lineupRefusal('type of the wrong type (number)', validLineup({ type: 5 }), 'type', 'must be a string');
 

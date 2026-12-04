@@ -161,7 +161,7 @@ export function createCallPath({ resolve, readVersion, build = buildCall, now = 
 
       // Step 9: proof from the run metadata, answer from `result`, protocol check. Without a
       // version the proof carries none and the check reports `no_answer`.
-      const evaluated = evaluateClaudeRun({ stdout: run.stdout, exitCode: run.exitCode, version: versionText });
+      const evaluated = evaluateClaudeRun({ stdout: run.stdout, exitCode: run.exitCode, version: versionText, requestType: checked.request.type });
 
       // The same deadline and the abort signal once more, immediately before the return: a result
       // after the deadline or after an abort carries no verdict, but keeps the answer text that the

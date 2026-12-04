@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://modelquorum.invalid/run-log.schema.json",
+  "title": "modelquorum run log line (format 6)",
+  "description": "One line of the run log that modelquorum ask --log appends (one JSON object per line), format 6. The writer of the repository (scripts/ask.mjs) is binding; this schema describes the basic form (field names, types, enumerations, null where allowed). The rules beyond it (when a value is proven, the rule of abort_reason, the order of the fields) are described in README.md, section Run log. A line holds no request text, no answer and no environment value.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["time", "tool", "version", "model", "duration_ms", "tokens", "state", "findings", "format_version", "rubric_id", "run_id", "run", "request_type", "session_id", "reason", "abort_reason"],
+  "properties": {
+    "time": { "type": "string" },
+    "tool": { "$ref": "#/$defs/tool" },
+    "version": { "type": ["string", "null"] },
+    "model": { "type": ["string", "null"] },
+    "duration_ms": { "type": ["number", "null"] },
+    "tokens": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["input_tokens", "output_tokens"],
+      "properties": {
+        "input_tokens": { "type": "integer" },
+        "output_tokens": { "type": "integer" }
+      }
+    },
+    "state": { "enum": ["approved", "revise", "no_answer", "error", "skipped", "answered"], "description": "answered only for a plain_question request, which never gives approved or revise." },
+    "findings": {
+      "type": ["object", "null"],
+      "description": "The number of findings per level, or null; always null for a plain_question request.",
+      "additionalProperties": false,
+      "required": ["MUST", "SHOULD", "MAY"],
+      "properties": {
+        "MUST": { "type": "integer" },
+        "SHOULD": { "type": "integer" },
+        "MAY": { "type": "integer" }
+      }
+    },
+    "answer_file": { "enum": ["written", "none", "error"], "description": "Only with --answer." },
+    "format_version": { "const": 6 },
+    "rubric_id": { "type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$", "description": "The id of the review rubric; null for a plain_question request, which carries no rubric." },
+    "run_id": { "type": "string", "pattern": "^mq-[0-9]{8}T[0-9]{9}Z-[0-9a-f]{8}$" },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["started_at", "ended_at", "call_duration_ms", "guest_duration_ms", "model_requested", "model_reported", "route_provider", "model_provider", "thinking_requested", "thinking_effective", "input_tokens", "output_tokens", "cached_input_tokens", "cache_creation_input_tokens"],
+      "properties": {
+        "started_at": { "$ref": "#/$defs/runValue" },
+        "ended_at": { "$ref": "#/$defs/runValue" },
+        "call_duration_ms": { "$ref": "#/$defs/runValue" },
+        "guest_duration_ms": { "$ref": "#/$defs/runValue" },
+        "model_requested": { "$ref": "#/$defs/runValue" },
+        "model_reported": { "$ref": "#/$defs/runValue" },
+        "route_provider": { "$ref": "#/$defs/runValue" },
+        "model_provider": { "$ref": "#/$defs/runValue" },
+        "thinking_requested": { "$ref": "#/$defs/runValue" },
+        "thinking_effective": { "$ref": "#/$defs/runValue" },
+        "input_tokens": { "$ref": "#/$defs/runValue" },
+        "output_tokens": { "$ref": "#/$defs/runValue" },
+        "cached_input_tokens": { "$ref": "#/$defs/runValue" },
+        "cache_creation_input_tokens": { "$ref": "#/$defs/runValue" }
+      }
+    },
+    "request_type": { "type": ["string", "null"], "enum": ["review", "plan_discussion", "second_opinion", "plain_question", null], "description": "The field type of the request when it is a known request type, otherwise null." },
+    "session_id": { "type": ["string", "null"], "description": "The session id of a proven record, otherwise null." },
+    "reason": { "type": "string", "description": "The reason of the result, the same text as reason of the JSON output." },
+    "abort_reason": { "$ref": "#/$defs/abortReason" },
+    "route": { "type": "string", "description": "Only for a call through a route: the route id." },
+    "panel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "seat", "round"],
+      "description": "Only for a seat of modelquorum panel.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^mqp-[0-9]{8}T[0-9]{9}Z-[0-9a-f]{8}$" },
+        "seat": { "type": "string" },
+        "round": { "type": "integer" }
+      }
+    }
+  },
+  "$defs": {
+    "tool": { "enum": ["claude", "codex", "vibe"] },
+    "runValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "value"],
+      "properties": {
+        "state": { "enum": ["observed", "not_observed", "not_supported", "not_requested"] },
+        "value": { "type": ["string", "number", "null"], "description": "null for every state but observed." }
+      }
+    },
+    "abortReason": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "value"],
+      "description": "The abort reason of the run, read from the field abort_reason of the proof record the building block returned; the one field of the line that takes a value from a record that is not proven. observed with a text: an identifier of lower-case letters, digits and underscores (at most 64 characters, starting with a letter) or one of the fixed texts the product sets itself; observed with null: the record is proven; not_observed with null: every other case. An abort code is reported, not proven; observed with null presupposes a proven record.",
+      "properties": {
+        "state": { "enum": ["observed", "not_observed"] },
+        "value": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

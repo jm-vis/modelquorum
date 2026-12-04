@@ -43,7 +43,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { RESULT_STATES, TOOLS } from '../protocol/contract.mjs';
+import { RESULT_STATES, TOOLS, VERDICT_REQUEST_STATES } from '../protocol/contract.mjs';
 import { runSelftest as runClaudeSelftest } from '../tools/claude/selftest-run.mjs';
 import { runHostileCheck as runClaudeHostile } from '../tools/claude/hostile.mjs';
 import { runSelftest as runCodexSelftest } from '../tools/codex/selftest-run.mjs';
@@ -140,8 +140,11 @@ export const CHECKS = Object.freeze({
   },
 });
 
-/** The state of a result exit code of the protocol, or `error` for any other number. */
-export const stateOfExit = (exit) => Object.keys(RESULT_STATES).find((state) => RESULT_STATES[state] === exit) ?? 'error';
+/**
+ * The state of a result exit code of the five states of the request types with a verdict
+ * (`VERDICT_REQUEST_STATES`), or `error` for any other number (also 16, `answered` of `ask`).
+ */
+export const stateOfExit = (exit) => Object.keys(VERDICT_REQUEST_STATES).find((state) => VERDICT_REQUEST_STATES[state] === exit) ?? 'error';
 
 /** The value of an environment entry by its exact name, or undefined. */
 const envValue = (env, name) => (isPlainObject(env) && Object.hasOwn(env, name) ? env[name] : undefined);
@@ -357,8 +360,8 @@ async function runList({ statePath, json, bindings, env, emit, print }) {
 /**
  * The one call of a run that a capturing call path saw, and whether its proof record counts: the proof
  * check of the protocol (`proofComplete`) on the record of the result, the run accepted by the block
- * (`acceptedFor`, for B2 only `approved`), and the record naming this tool. Returns `{version}` or
- * `{reason}`.
+ * (`acceptedFor`, for B2 only `approved`; only the five states of `VERDICT_REQUEST_STATES`, so never
+ * `answered`), and the record naming this tool. Returns `{version}` or `{reason}`.
  */
 export function provenVersion(calls, tool, { approvedOnly }) {
   if (calls.length !== 1) return { reason: calls.length === 0 ? 'no call was made' : 'more than one call was made' };
@@ -366,7 +369,8 @@ export function provenVersion(calls, tool, { approvedOnly }) {
   const state = ownField(result, 'state');
   const reason = ownField(result, 'reason');
   const proof = ownField(result, 'proof');
-  const accepted = approvedOnly ? state === 'approved' : acceptedFor(state, reason);
+  const known = typeof state === 'string' && Object.hasOwn(VERDICT_REQUEST_STATES, state);
+  const accepted = known && (approvedOnly ? state === 'approved' : acceptedFor(state, reason));
   if (!accepted || !proofComplete(proof) || ownField(proof, 'tool') !== tool) return { reason: 'no proof record accepted' };
   const version = ownField(proof, 'version');
   return typeof version === 'string' ? { version } : { reason: 'no proof record accepted' };

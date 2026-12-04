@@ -573,6 +573,18 @@ test('a request for tool codex is refused', () =>
     assert.equal(await refusedEnvelope(rig, rig.fields({ request_base64: request })), refusalText(fieldMessage('request_base64')));
   }));
 
+test('an otherwise valid envelope whose request has the type plain_question is refused, no host call', () =>
+  withRig(async (rig) => {
+    const request = Buffer.from(JSON.stringify(validRequest({ tool: 'vibe', type: 'plain_question', paths: [] }))).toString('base64');
+    assert.equal(await refusedEnvelope(rig, rig.fields({ request_base64: request })), refusalText(fieldMessage('request_base64')));
+    // the same envelope with a second_opinion request runs once
+    const control = Buffer.from(JSON.stringify(validRequest({ tool: 'vibe', type: 'second_opinion', paths: [] }))).toString('base64');
+    rig.envelope(rig.fields({ request_base64: control }));
+    const ask = fakeAsk();
+    await hook(rig, { ask });
+    assert.equal(ask.calls.length, 1);
+  }));
+
 for (const [label, rootOf] of [
   ['relative', () => 'ws'],
   ['equal to the working folder', (rig) => rig.cwd],
@@ -694,6 +706,14 @@ test('a usage error of ask (no JSON) gives a fixed message and cleans up', () =>
     rig.envelope();
     const r = await hook(rig, { ask: fakeAsk({ stdout: 'usage: modelquorum ask ...\nusage error: --model: value missing\n', exitCode: 2, answer: null }) });
     assert.equal(r.context, refusalText(`${MESSAGES.noResult}; exit code 2`));
+    assert.equal(rig.listing(), null);
+  }));
+
+test('a JSON object of ask with the state answered is no result of the hook, as before (the hook never runs a plain_question request)', () =>
+  withRig(async (rig) => {
+    rig.envelope();
+    const r = await hook(rig, { ask: fakeAsk({ json: askJson({ state: 'answered', exit_code: 16, verdict: null, findings: null }), exitCode: 16 }) });
+    assert.equal(r.context, refusalText(`${MESSAGES.noResult}; exit code 16`));
     assert.equal(rig.listing(), null);
   }));
 

@@ -78,7 +78,7 @@ valid UTF-8, is kept for the marker search. An invalid stderr changes no state o
 not a source of the verdict, as before), it only keeps B9 from green.
 
 A result of step 9 can carry `observations`, the raw values `modelquorum ask` checks for its block
-`run` (README.md, "Output (format 4)"), read from the same JSON output (`observationsOf` in
+`run` (README.md, "Output (format 6)"), read from the same JSON output (`observationsOf` in
 `proof.mjs`): `route_provider` from `modelUsage.<model>.provider` (`<model>` the model of the proof
 record), `cached_input_tokens` from `usage.cache_read_input_tokens` and `cache_creation_input_tokens`
 from `usage.cache_creation_input_tokens`. A field the output does not carry is left out.
@@ -102,6 +102,10 @@ The command that is built (arguments are a list, the request text goes to stdin)
   (`modelUsage`), and the call does not compare it with the requested name or alias.
 - **Session:** `review` and `second_opinion` start a fresh session. `plan_discussion` continues
   with `--resume <session id>` when the session reference of the previous round is passed in.
+- **Plain question:** a `plain_question` request starts a fresh session like `second_opinion`; the
+  request text is the question of the request unchanged, without frame, path list and rubric
+  (`protocol/README.md`, "Plain question"). On success, the state is `answered`,
+  without a verdict.
 - **Start check:** immediately before the process starts, the effective argument list is checked.
   Allowed read set: `Read`. `--tools` must be present and its merged value (also from a repeated
   flag) must equal the read set; `--allowedTools` may stay inside the set but never replaces

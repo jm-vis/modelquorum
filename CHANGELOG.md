@@ -4,6 +4,45 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The `version` in `package.json` is the single source.
 
+## [0.2.0] - 2026-12-03
+
+### Added
+
+- A fourth request type, `plain_question`: the guest gets the question of the request unchanged,
+  without the review frame (Codex and Mistral Vibe add only the reference line of the call). It is no
+  review: the answer is read without a verdict line and without findings, and a readable answer with
+  a complete proof record gives the new state `answered` (exit code 16, reason `answer read, no
+  verdict requested`). It never gives `approved` or `revise`. The request file follows the rules of
+  `second_opinion`; argument list, start check, sandbox and environment are those of `second_opinion`.
+  `--session`, `--handoff` and `panel` do not take it.
+
+### Changed
+
+- The output of `ask` is format 6 (`format_version` 6, and `format 6` in the line `run:`). For a
+  `plain_question` request `rubric_id`, `verdict` and `findings` are `null`, the line `run:` names
+  `rubric none` and the findings lines are left out. For `review`, `plan_discussion` and
+  `second_opinion` only the format number changes in the output, and the text for the guest is unchanged.
+- The schema files `docs/ask-output.schema.json` and `docs/run-log.schema.json` describe format 6.
+
+## [0.1.2] - 2026-12-03
+
+### Added
+
+- `ask --json`: the fields `tool` (the tool of the request), `request_type` (the request type, or
+  `null` for a type that is not known) and `abort_reason` (`{state, value}`: the abort code the tool
+  reported for the end of the run, in code form only), directly before `format_version`.
+- Run log (`--log`): the fields `request_type`, `session_id` (the session id of a proven record),
+  `reason` (the reason of the result, the text of the JSON output) and `abort_reason`, directly after
+  `run`. A run can now be evaluated from its log line alone.
+- Schema files for both outputs: `docs/ask-output.schema.json` (the JSON object of `ask --json`) and
+  `docs/run-log.schema.json` (one line of the run log), JSON Schema 2020-12.
+
+### Changed
+
+- The output of `ask` is format 5 (`format_version` 5, and `format 5` in the line `run:`). A reader
+  of format 4 finds every field of format 4 unchanged, with the same name, type and meaning; the
+  text lines differ only in the number of the format. `panel` stays format 2.
+
 ## [0.1.1] - 2026-12-02
 
 ### Fixed

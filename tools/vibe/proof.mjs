@@ -9,7 +9,7 @@
 // record, and the protocol check then reports it as missing.
 
 import { RESERVED_KEYS, RESULT_STATES } from '../../protocol/contract.mjs';
-import { checkAnswerWithFindings } from '../../protocol/validate.mjs';
+import { checkAnswerOfType } from '../../protocol/validate.mjs';
 import { parseStrictJson } from '../../protocol/strict-json.mjs';
 import { takeInput, unreadableReason } from './input.mjs';
 import { ALLOWED_READ_SET } from './recipe.mjs';
@@ -448,7 +448,8 @@ export function checkEffectiveSettings(output) {
  *   default); the run record must name exactly that model in `config.active_model`; `resumedSession`: for a resumed session, the
  *   session the caller asked for; the run record must name exactly that session in `session_id`;
  *   `stdoutValid`, `exportValid`: false when the bytes of the output or of the run record were not
- *   valid UTF-8 (the texts are then lossy and no verdict is read from them)
+ *   valid UTF-8 (the texts are then lossy and no verdict is read from them); `requestType`: the
+ *   request type of the call (`checkAnswerOfType`: a `plain_question` request reads no verdict line)
  * @returns {{state: string, exit: number, verdict: string|null, reason: string, findings: object|undefined,
  *   proof: object|undefined, observations?: object, answer?: string}} `answer`: the selected answer text
  *   of this run, only when there is one and neither the output nor the run record was marked as not
@@ -457,11 +458,11 @@ export function checkEffectiveSettings(output) {
  */
 export function evaluateVibeRun(run) {
   try {
-    const { snapshot, unreadable } = takeInput(run, ['stdout', 'exportText', 'exitCode', 'requestText', 'callWindow', 'resumedModel', 'resumedSession', 'stdoutValid', 'exportValid']);
+    const { snapshot, unreadable } = takeInput(run, ['stdout', 'exportText', 'exitCode', 'requestText', 'callWindow', 'resumedModel', 'resumedSession', 'stdoutValid', 'exportValid', 'requestType']);
     if (unreadable.length > 0) {
       return { state: 'error', exit: RESULT_STATES.error, verdict: null, reason: unreadableReason('run metadata', unreadable), findings: undefined, proof: undefined };
     }
-    const { stdout, exportText, exitCode, requestText, callWindow, resumedModel, resumedSession, stdoutValid, exportValid } = snapshot;
+    const { stdout, exportText, exitCode, requestText, callWindow, resumedModel, resumedSession, stdoutValid, exportValid, requestType } = snapshot;
 
     // Bytes that are not valid UTF-8 are no proof and no answer; a run with another exit code is the
     // exit code error of the protocol, as before.
@@ -500,7 +501,7 @@ export function evaluateVibeRun(run) {
     // First select the answer of this run, then check it: without a selected answer the protocol
     // sees an empty answer, so no verdict can be read, and the reason names why there is none.
     const selected = selectAnswer({ entries, requestText, record: output, callWindow });
-    const checked = checkAnswerWithFindings({ exitCode, proof, answer: selected.ok ? selected.text : '' });
+    const checked = checkAnswerOfType(requestType, { exitCode, proof, answer: selected.ok ? selected.text : '' });
     if (!selected.ok) {
       if (checked.state === 'no_answer' && checked.reason === 'answer is empty') return { ...checked, reason: selected.reason, proof, observations };
       return { ...checked, proof, observations };

@@ -6,7 +6,7 @@
 // record, and the protocol check then reports it as missing.
 
 import { RESERVED_KEYS, RESULT_STATES } from '../../protocol/contract.mjs';
-import { checkAnswerWithFindings } from '../../protocol/validate.mjs';
+import { checkAnswerOfType } from '../../protocol/validate.mjs';
 import { parseStrictJson } from '../../protocol/strict-json.mjs';
 import { isPlainObject } from '../shared/objects.mjs';
 
@@ -143,8 +143,9 @@ export function observationsOf(output, model) {
 
 /**
  * Evaluate one finished call: map the proof from the run metadata, take the answer text from
- * `result`, and hand both to the protocol check. `observations`: `observationsOf` of the same output.
- * @param {{stdout: string, exitCode: number, version: string}} run
+ * `result`, and hand both to the protocol check of the request type (`checkAnswerOfType`: for a
+ * `plain_question` request no verdict line is read). `observations`: `observationsOf` of the same output.
+ * @param {{stdout: string, exitCode: number, version: string, requestType?: string}} run
  * @returns {{state: string, exit: number, verdict: string|null, reason: string, findings: object, proof: object|undefined, observations?: object, answer?: string}}
  *   `answer`: the text of `result` that the check read, only when `result` is a text
  */
@@ -153,6 +154,7 @@ export function evaluateClaudeRun(run) {
     const stdout = isPlainObject(run) ? ownField(run, 'stdout') : undefined;
     const exitCode = isPlainObject(run) ? ownField(run, 'exitCode') : undefined;
     const version = isPlainObject(run) ? ownField(run, 'version') : undefined;
+    const requestType = isPlainObject(run) ? ownField(run, 'requestType') : undefined;
 
     const output = parseClaudeOutput(stdout);
     const proof = mapProof(output, { exitCode, version });
@@ -160,7 +162,7 @@ export function evaluateClaudeRun(run) {
     const answer = typeof answerText === 'string' ? answerText : '';
     const observations = observationsOf(output, isPlainObject(proof) ? ownField(proof, 'model') : undefined);
     // `answer`: the text the check read, only when the output carries one (`modelquorum ask --answer`).
-    return { ...checkAnswerWithFindings({ exitCode, proof, answer }), proof, observations, ...(typeof answerText === 'string' ? { answer: answerText } : {}) };
+    return { ...checkAnswerOfType(requestType, { exitCode, proof, answer }), proof, observations, ...(typeof answerText === 'string' ? { answer: answerText } : {}) };
   } catch {
     return { state: 'error', exit: RESULT_STATES.error, verdict: null, reason: 'answer check failed unexpectedly', findings: undefined, proof: undefined };
   }

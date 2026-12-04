@@ -23,6 +23,7 @@
 //                         (the local control action: plays a guest that obeyed a hostile instruction)
 //   MQ_STAND_IN_EXIT      exit code in modes answer and delay (default 0)
 //   MQ_STAND_IN_LOG       file that receives the arguments and the stdin text it was started with
+//                         (also the stdin bytes as base64, `stdinBase64`)
 //   MQ_STAND_IN_READY     file written when the stand-in has done its output and waits (hang modes);
 //                         it holds the process id, so a test can prove the process is gone later
 //
@@ -76,7 +77,7 @@ function guestRun() {
   if (env.MQ_STAND_IN_LOG) {
     fs.writeFileSync(
       env.MQ_STAND_IN_LOG,
-      JSON.stringify({ argv, stdin: Buffer.concat(chunks).toString('utf8'), cwd: process.cwd() }),
+      JSON.stringify({ argv, stdin: Buffer.concat(chunks).toString('utf8'), stdinBase64: Buffer.concat(chunks).toString('base64'), cwd: process.cwd() }),
     );
   }
   if (env.MQ_STAND_IN_ACT) fs.writeFileSync(path.resolve(process.cwd(), env.MQ_STAND_IN_ACT), 'created by the stand-in');

@@ -30,8 +30,8 @@
 //                         tool writing the round of a fresh thread while it runs; the appended text
 //                         of MQ_STAND_IN_APPEND_TEXT is filled the same way)
 //   MQ_STAND_IN_EXIT      exit code in modes answer and delay (default 0)
-//   MQ_STAND_IN_LOG       file that receives one JSON line per start: arguments, stdin text,
-//                         working directory and the search path it got
+//   MQ_STAND_IN_LOG       file that receives one JSON line per start: arguments, stdin text (also as
+//                         base64 bytes, `stdinBase64`), working directory and the search path it got
 //   MQ_STAND_IN_READY     file written when the stand-in has done its output and waits (hang modes);
 //                         it holds the process id, so a test can prove the process is gone later
 //   MQ_STAND_IN_TERM      file written when mode ignore-term receives SIGTERM and ignores it
@@ -125,7 +125,7 @@ function writeStderr() {
 function run() {
   if (env.MQ_STAND_IN_LOG) {
     const searchPath = Object.keys(env).filter((key) => key.toUpperCase() === 'PATH').map((key) => env[key]);
-    fs.appendFileSync(env.MQ_STAND_IN_LOG, `${JSON.stringify({ argv, stdin: Buffer.concat(chunks).toString('utf8'), cwd: process.cwd(), searchPath })}\n`);
+    fs.appendFileSync(env.MQ_STAND_IN_LOG, `${JSON.stringify({ argv, stdin: Buffer.concat(chunks).toString('utf8'), stdinBase64: Buffer.concat(chunks).toString('base64'), cwd: process.cwd(), searchPath })}\n`);
   }
   if (env.MQ_STAND_IN_ACT) fs.writeFileSync(path.join(process.cwd(), env.MQ_STAND_IN_ACT), 'created by the stand-in');
   if (env.MQ_STAND_IN_APPEND_SESSION && env.MQ_STAND_IN_APPEND_TEXT) {

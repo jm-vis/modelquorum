@@ -21,7 +21,7 @@ import {
 import { THREAD_ID } from './session.mjs';
 import { ownField } from '../shared/objects.mjs';
 import { isInside } from '../shared/paths.mjs';
-import { PLAIN_TOKEN, TYPE_TEXT, listedPaths, refuse, requestFields } from '../shared/recipe.mjs';
+import { PLAIN_QUESTION, PLAIN_TOKEN, TYPE_TEXT, listedPaths, refuse, requestFields } from '../shared/recipe.mjs';
 
 /** Name of the permission profile of this recipe. */
 export const PROFILE_NAME = 'mqguest';
@@ -100,6 +100,12 @@ function buildPrompt(type, question, paths, reference) {
 }
 
 /**
+ * The request text of a `plain_question` request: the question of the request, a line end, an empty
+ * line, the call reference line and a line end; no frame.
+ */
+const plainPrompt = (question, reference) => `${question}\n\n${callReferenceLine(reference)}\n`;
+
+/**
  * Build the call for a validated request (the `request` of a successful `validateRequest`).
  * @param {{request: object, root: string, answerFile: string, model?: string, sessionId?: string}} input
  *   `root`: canonical workspace root; paths are listed relative to it (the guest runs there).
@@ -171,6 +177,11 @@ export function buildCall(input) {
     if (resume.length === 0) args.push('-c', effortSetting(level));
     args.push('-');
     if (callReference !== undefined && (typeof callReference !== 'string' || !CALL_REFERENCE.test(callReference))) return refuse('call reference invalid');
+    // A plain_question request needs the call reference: without it the answer cannot be assigned to the call.
+    if (type === PLAIN_QUESTION) {
+      if (callReference === undefined) return refuse('call reference missing');
+      return { ok: true, args, stdin: plainPrompt(question, callReference), resumed: resume.length > 0 };
+    }
     return { ok: true, args, stdin: buildPrompt(type, question, listed, callReference), resumed: resume.length > 0 };
   } catch {
     return refuse('request is not a validated request');
