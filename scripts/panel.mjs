@@ -21,6 +21,9 @@
 //   4. per seat `<seat id>.ask.json` and `<seat id>.ask.txt` from the one outcome of its run
 //   5. the baskets (`basketsOf`), the overall state (`panelStateOf`), the output
 //
+// The origin of the panel (`origin`, `scripts/origin.mjs`) is determined once, after step 2 and before
+// the first seat (the device id read at most once), and handed to every seat unchanged, `host` included.
+//
 // A usage error prints known names and fixed texts only, never a value of the caller; the one name of
 // the caller it prints is the key of an unknown field (`fieldPath`), as a field path. The answers of
 // the seats are never printed; each stays in its answer file in `--out`.
@@ -34,6 +37,7 @@ import { decodeStrict, readBoundedFile } from '../tools/codex/session.mjs';
 import { isPlainObject } from '../tools/shared/objects.mjs';
 import { lineSafe, shown } from '../tools/vibe/selftest-run.mjs';
 import { askOutcome, atOrBelow, callOptionsFor, logPathRefusal, parseAskArguments, parseOptionForms, placeable, runIdOf, RUN_ID_RANDOM_BYTES, USAGE_EXIT, usageError, writeAnswerFile } from './ask.mjs';
+import { NO_HOST_SOURCE, ORIGIN_OPTION_REASON, originLine, parseOriginOption, resolveOrigin } from './origin.mjs';
 import { basketsOf, BASKET_STATES } from './panel-baskets.mjs';
 import { panelStateOf } from './panel-state.mjs';
 import { chooseRoute, routeFiles } from './routes.mjs';
@@ -48,19 +52,21 @@ export const PANEL_OPTIONS = Object.freeze({
   '--json': 'flag',
   '--routes': 'text',
   '--state': 'text',
+  '--origin': 'text',
 });
 
 /** The options `panel` needs, in the order they are checked. */
 export const PANEL_REQUIRED = Object.freeze(['--request', '--root', '--out', '--log', '--round']);
 
-export const PANEL_USAGE = 'usage: modelquorum panel --request <file> --root <folder> --out <folder> --log <file> --round <n> [--json] [--routes <file>] [--state <file>]';
+export const PANEL_USAGE = 'usage: modelquorum panel --request <file> --root <folder> --out <folder> --log <file> --round <n> [--json] [--routes <file>] [--state <file>] [--origin <tool>:<id>]';
 
 /**
  * The version of the output of `panel` (the JSON object and the text lines). Version 2: the
  * field `route` of every seat in the JSON object and `, route <id>` at the end of the line `seat` of a
- * seat through a route.
+ * seat through a route. Version 3: the field `origin` after `panel` in the JSON object and the line
+ * `origin:` after the line `panel:`; every other value is that of version 2.
  */
-export const PANEL_FORMAT_VERSION = 2;
+export const PANEL_FORMAT_VERSION = 3;
 
 /** A round number: 1 to 99 in decimal digits, without sign and without leading zero. */
 export const ROUND_FORM = /^[1-9][0-9]?$/;
@@ -108,6 +114,7 @@ export function parsePanelArguments(args) {
     if (!Object.hasOwn(parsed.options, required)) return usageError(required, 'missing required option');
   }
   if (!ROUND_FORM.test(parsed.options['--round'])) return usageError('--round', 'must be a whole number from 1 to 99 (decimal digits, no sign, no leading zero)');
+  if (Object.hasOwn(parsed.options, '--origin') && parseOriginOption(parsed.options['--origin']) === null) return usageError('--origin', ORIGIN_OPTION_REASON);
   return parsed;
 }
 
@@ -350,10 +357,11 @@ const writeOwnFile = (file, text) => writeAnswerFile(file, text) === 'written';
  * @param {{args: string[], callPaths: object, env: object, print?: (line: string) => void,
  *   now?: () => number, randomBytes?: (size: number) => Uint8Array, cwd?: string,
  *   logWrite?: Function, logClose?: Function, logRead?: Function, writeSeatFile?: (file: string, text: string) => boolean}} input
- *   as `runAsk`; `writeSeatFile` writes one file of a seat in `--out` (default: exclusive and complete)
+ *   as `runAsk`; `writeSeatFile` writes one file of a seat in `--out` (default: exclusive and complete);
+ *   `hostSource`: the source of the device id, called at most once for the whole panel
  * @returns {Promise<number>} the exit code
  */
-export async function runPanel({ args, callPaths, env, print = (line) => console.log(line), printError = (line) => console.error(line), now = () => Date.now(), randomBytes = (size) => crypto.randomBytes(size), cwd = process.cwd(), logWrite, logClose, logRead, writeSeatFile = writeOwnFile, installedVersion }) {
+export async function runPanel({ args, callPaths, env, print = (line) => console.log(line), printError = (line) => console.error(line), now = () => Date.now(), randomBytes = (size) => crypto.randomBytes(size), cwd = process.cwd(), logWrite, logClose, logRead, writeSeatFile = writeOwnFile, installedVersion, hostSource = NO_HOST_SOURCE }) {
   const emit = (line) => print(lineSafe(line));
   const refuse = (refusal) => {
     emit(PANEL_USAGE);
@@ -385,7 +393,12 @@ export async function runPanel({ args, callPaths, env, print = (line) => console
       return false;
     }
   });
-  if (!json) emit(`panel: started - id ${panelId}, round ${round}, mode ${lineup.mode}, seats ${seats.length}, format ${PANEL_FORMAT_VERSION}`);
+  // The origin of the whole panel, once before the first seat; every seat takes it unchanged.
+  const origin = resolveOrigin({ option: options['--origin'], env, hostSource });
+  if (!json) {
+    emit(`panel: started - id ${panelId}, round ${round}, mode ${lineup.mode}, seats ${seats.length}, format ${PANEL_FORMAT_VERSION}`);
+    emit(originLine(origin));
+  }
 
   const writeQuiet = (file, text) => {
     try {
@@ -424,7 +437,7 @@ export async function runPanel({ args, callPaths, env, print = (line) => console
     let outcome;
     let announced = null;
     try {
-      outcome = await askOutcome({ args: seatArgs, callPaths, env, now, randomBytes, cwd, ...(logWrite ? { logWrite } : {}), ...(logClose ? { logClose } : {}), ...(logRead ? { logRead } : {}), ...(installedVersion ? { installedVersion } : {}), announce: announceFor(seat.id, (chosen) => { announced = chosen; }), panel: { id: panelId, seat: seat.id, round } });
+      outcome = await askOutcome({ args: seatArgs, callPaths, env, now, randomBytes, cwd, ...(logWrite ? { logWrite } : {}), ...(logClose ? { logClose } : {}), ...(logRead ? { logRead } : {}), ...(installedVersion ? { installedVersion } : {}), announce: announceFor(seat.id, (chosen) => { announced = chosen; }), panel: { id: panelId, seat: seat.id, round }, origin });
     } catch {
       outcome = undefined;
     }
@@ -480,7 +493,7 @@ export async function runPanel({ args, callPaths, env, print = (line) => console
   const overall = panelStateOf(records, round);
 
   if (json) {
-    print(JSON.stringify({ format_version: PANEL_FORMAT_VERSION, panel: { id: panelId, round, mode: lineup.mode }, seats: records, baskets, state: overall.state, exit_code: overall.exitCode, reason: overall.reason }));
+    print(JSON.stringify({ format_version: PANEL_FORMAT_VERSION, panel: { id: panelId, round, mode: lineup.mode }, origin, seats: records, baskets, state: overall.state, exit_code: overall.exitCode, reason: overall.reason }));
     return overall.exitCode;
   }
   for (const record of records) emit(`seat ${record.id}: ${record.state} (${record.exit_code}) - tool ${record.tool}, role ${record.role}, run ${record.run_id ?? 'none'}${record.route === null ? '' : `, route ${record.route}`}`);

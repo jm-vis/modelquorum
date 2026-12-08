@@ -22,10 +22,14 @@
 //   4. claim the envelope by an atomic rename to `envelope.claimed.json`; only the process whose rename
 //      succeeded owns it (a missing envelope: "already claimed" or "envelope missing", no start, nothing
 //      removed)
-//   5. check the claimed envelope: closed field list, the request with the strict reader of the entry
-//      for tool `vibe`, the root rule of the handoff, model, thinking level, turn and time limit
+//   5. check the claimed envelope: closed field list, format 1 or 2, the request with the strict reader
+//      of the entry for tool `vibe`, the root rule of the handoff, model, thinking level, turn and time
+//      limit, and in format 2 the origin record of the handing session (`checkOriginRecord`)
 //   6. write the request as `request.json` in the same folder (through `.tmp` and a rename)
-//   7. start `node <repository>/scripts/modelquorum.mjs ask ... --json` without a shell, every option once
+//   7. start `node <repository>/scripts/modelquorum.mjs ask ... --json` without a shell, every option once;
+//      with an origin record also `--origin-record <the record as JSON>`, unchanged (the `ask` started
+//      here marks its source with `handoff:` and reads its own device id); without one, `ask` determines
+//      the origin in this process as usual. No id of the hook event is compared with the record.
 //   8. read the JSON object of `ask`
 //   9. print `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"..."}}` with
 //      fields this hook formats itself; never a text of the guest (that stays in `answer.md`)
@@ -41,7 +45,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FINDING_LEVELS, RESERVED_KEYS, VERDICT_REQUEST_STATES } from '../../../protocol/contract.mjs';
 import { parseStrictJson } from '../../../protocol/strict-json.mjs';
-import { ENVELOPE_FIELDS, ENVELOPE_FORMAT_VERSION, HANDOFF_FILES, HANDOFF_FOLDER, HANDOFF_MAX_TIMEOUT_MS, handoffRootRefusal, readRequestBytes } from '../../../scripts/ask.mjs';
+import { ENVELOPE_FIELDS, ENVELOPE_READ_VERSIONS, HANDOFF_FILES, HANDOFF_FOLDER, HANDOFF_MAX_TIMEOUT_MS, handoffRootRefusal, readRequestBytes } from '../../../scripts/ask.mjs';
+import { checkOriginRecord } from '../../../scripts/origin.mjs';
 import { isPlainObject, ownField } from '../../shared/objects.mjs';
 import { isModelName, isThinkingLevel } from '../../vibe/recipe.mjs';
 
@@ -152,8 +157,9 @@ export function handoffIdOf(relative) {
 
 /**
  * The check of a claimed envelope (step 5). `bytes` its bytes, `cwd` the working folder of the event.
- * Returns `{ok: true, request, root, model, thinking, maxTurns, timeoutMs}` (`request` the bytes of the
- * request) or `{ok: false, message}` with a fixed message. Never throws.
+ * Returns `{ok: true, request, root, model, thinking, maxTurns, timeoutMs, origin}` (`request` the bytes
+ * of the request, `origin` the checked origin record or undefined) or `{ok: false, message}` with a
+ * fixed message. Never throws.
  */
 export function checkEnvelope(bytes, cwd) {
   try {
@@ -177,7 +183,8 @@ export function checkEnvelope(bytes, cwd) {
     const refuse = (field) => ({ ok: false, message: fieldMessage(field) });
     const field = (name) => ownField(value, name);
 
-    if (field('format_version') !== ENVELOPE_FORMAT_VERSION) return refuse('format_version');
+    const version = field('format_version');
+    if (!ENVELOPE_READ_VERSIONS.includes(version)) return refuse('format_version');
 
     const encoded = field('request_base64');
     if (typeof encoded !== 'string' || encoded === '' || !BASE64.test(encoded)) return refuse('request_base64');
@@ -203,14 +210,25 @@ export function checkEnvelope(bytes, cwd) {
     const thinking = field('thinking');
     if (Object.hasOwn(value, 'thinking') && !isThinkingLevel(thinking)) return refuse('thinking');
 
-    return { ok: true, request, root, model, thinking, maxTurns, timeoutMs };
+    // The origin record: only in format 2, optional there, checked by the rules of `ask`.
+    let origin;
+    if (Object.hasOwn(value, 'origin')) {
+      if (version !== 2) return refuse('origin');
+      origin = checkOriginRecord(field('origin'));
+      if (origin === null) return refuse('origin');
+    }
+
+    return { ok: true, request, root, model, thinking, maxTurns, timeoutMs, origin };
   } catch {
     return { ok: false, message: MESSAGES.invalid };
   }
 }
 
-/** The argument list of the one fixed command (step 7): every option exactly once, only from the checked envelope. */
-export function askArguments({ entry, requestFile, root, answerFile, model, thinking, maxTurns, timeoutMs }) {
+/**
+ * The argument list of the one fixed command (step 7): every option exactly once, only from the checked
+ * envelope; `--origin-record` with the checked origin record as JSON, only when the envelope has one.
+ */
+export function askArguments({ entry, requestFile, root, answerFile, model, thinking, maxTurns, timeoutMs, origin }) {
   return [
     entry,
     'ask',
@@ -222,6 +240,7 @@ export function askArguments({ entry, requestFile, root, answerFile, model, thin
     ...(thinking === undefined ? [] : ['--thinking', thinking]),
     '--max-turns', String(maxTurns),
     '--timeout-ms', String(timeoutMs),
+    ...(origin === undefined ? [] : ['--origin-record', JSON.stringify(origin)]),
   ];
 }
 
@@ -314,7 +333,7 @@ export function runContext(result, relativeAnswer) {
   }
   const verdictInput = ownField(value, 'verdict');
   const verdict = verdictInput === 'APPROVED' || verdictInput === 'REVISE' ? verdictInput : 'none';
-  // The rule of `ask` (README.md, "Output (format 6)"): `session_id` carries a value exactly when `ask`
+  // The rule of `ask` (README.md, "Output (format 7)"): `session_id` carries a value exactly when `ask`
   // accepted the proof record for this run.
   const session = ownField(value, 'session_id');
   const accepted = typeof session === 'string' && session !== '';
@@ -461,7 +480,7 @@ export async function runHandoffHook({ input, platform = process.platform, start
 
       // Step 7: the one fixed command; the time limit once more against the largest one.
       if (checked.timeoutMs > HANDOFF_MAX_TIMEOUT_MS) return refusal(fieldMessage('timeout_ms'));
-      const args = askArguments({ entry, requestFile: files.request, root: checked.root, answerFile: files.answer, model: checked.model, thinking: checked.thinking, maxTurns: checked.maxTurns, timeoutMs: checked.timeoutMs });
+      const args = askArguments({ entry, requestFile: files.request, root: checked.root, answerFile: files.answer, model: checked.model, thinking: checked.thinking, maxTurns: checked.maxTurns, timeoutMs: checked.timeoutMs, origin: checked.origin });
       let result;
       try {
         result = await startAsk({ command: process.execPath, args, cwd: path.resolve(cwd), timeoutMs: checked.timeoutMs + graceMs });

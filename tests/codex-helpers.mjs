@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createCallPath } from '../tools/codex/call-path.mjs';
 import { createProbePath } from '../tools/codex/probe.mjs';
 import { guestStartCounter } from '../tools/codex/run.mjs';
-import { makeWorkspace } from './helpers.mjs';
+import { makeWorkspace, withoutOriginVariables } from './helpers.mjs';
 
 export { processExists, waitForFile } from './claude-helpers.mjs';
 
@@ -297,7 +297,7 @@ export function makeStandIn() {
       if (stderr !== undefined) fs.writeFileSync(files.stderr, stderr);
       if (appendSession !== undefined) fs.writeFileSync(files.append, appendSession.text);
       return {
-        ...process.env,
+        ...withoutOriginVariables(process.env),
         MQ_STAND_IN_MODE: mode,
         MQ_STAND_IN_EVENTS: eventsText === null ? '' : files.events,
         MQ_STAND_IN_ANSWER: answerText === null ? '' : files.answer,

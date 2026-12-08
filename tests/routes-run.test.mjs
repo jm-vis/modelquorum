@@ -20,7 +20,7 @@ import { guestStartCounter as claudeGuests, readVersion, readVersionAs, versionS
 import { guestStartCounter as vibeGuests } from '../tools/vibe/run.mjs';
 import { derive, processExists, waitForFile } from './claude-helpers.mjs';
 import { answerEntry, deriveStdout, makeStandIn as makeVibeStandIn, standInCallPath as vibeStandInPath } from './vibe-helpers.mjs';
-import { assertSameList, assertSameValue, makeWorkspace, validRequest } from './helpers.mjs';
+import { assertSameList, assertSameValue, makeWorkspace, UNKNOWN_ORIGIN, UNKNOWN_ORIGIN_LINE, validRequest } from './helpers.mjs';
 import { isolateTemp, makeVersionStandIns } from './versions-helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -713,7 +713,7 @@ test('a seat with route and a seat with fallback run; each log line carries rout
     assert.equal(entry.route, 'local');
     assert.equal(entry.panel.round, 1);
   }
-  assert.equal(r.json.format_version, 2);
+  assert.equal(r.json.format_version, 3);
 }));
 
 test('sequential seats with a fallback list: when the record changes between two seats, the seat reports the route and the model its own run chose, as its announcement and its log line do', withRig(async (rig) => {
@@ -906,7 +906,7 @@ test('ask: --json: the line route: goes to the error output before the call; std
   assertSameList(r.errors, [routeLine(LOCAL)], 'the error output');
   const [entry] = rig.logLines();
   assert.equal(entry.route, 'local');
-  assert.equal(entry.format_version, 6);
+  assert.equal(entry.format_version, 7);
 }));
 
 test('ask: without a complete proof record the log line still carries the route id; the fields that need a proof stay null', withRig(async (rig) => {
@@ -937,18 +937,18 @@ test('panel: --json: the line of the seat goes to the error output before its ca
   assertSameList(r.errors, [`seat a ${routeLine(LOCAL)}`], 'the error output');
 }));
 
-test('panel without a seat through a route: only the panel format changes to 2 and every seat has route null; the seat files and the run log carry ask format 6', withRig(async (rig) => {
+test('panel without a seat through a route: the panel format is 3 and every seat has route null; the seat files and the run log carry ask format 7', withRig(async (rig) => {
   const r = await panel(rig, [{ id: 'a', tool: 'claude', role: 'voting', model: 'model-a' }], { extra: [] });
   assert.equal(r.exit, 0, r.lines.join('\n'));
-  assert.equal(r.json.format_version, 2);
+  assert.equal(r.json.format_version, 3);
   assertSameValue(r.json.seats.map((seat) => seat.route), [null], 'route null');
   assertSameList(Object.keys(r.json.seats[0]), ['id', 'tool', 'role', 'model_requested', 'route', 'state', 'exit_code', 'verdict', 'run_id', 'request_file', 'ask_json_file', 'ask_text_file', 'answer_file'], 'the seat fields');
   const askJson = JSON.parse(fs.readFileSync(path.join(r.out, 'a.ask.json'), 'utf8'));
-  assert.equal(askJson.format_version, 6);
+  assert.equal(askJson.format_version, 7);
   assert.equal(Object.hasOwn(askJson, 'route'), false);
-  assert.ok(fs.readFileSync(path.join(r.out, 'a.ask.txt'), 'utf8').includes(', format 6, '));
+  assert.ok(fs.readFileSync(path.join(r.out, 'a.ask.txt'), 'utf8').includes(', format 7, '));
   const [entry] = rig.logLines();
-  assert.equal(entry.format_version, 6);
+  assert.equal(entry.format_version, 7);
   assert.equal(Object.hasOwn(entry, 'route'), false);
   assert.deepEqual(r.errors, []);
 }));
@@ -977,19 +977,26 @@ test('the byte comparison puts a path in as text: $ patterns of a replacement ar
 const ASK_RUN = 'mq-20261130T090000000Z-01020304';
 const SEAT_RUN = 'mq-20261130T090000000Z-02020202';
 /**
- * The outputs of the base in format 6 (the one change format 4 made does not touch a call without a
- * route; format 6 changes only the number for a review request): the text with the number 6 in the
- * line `run:`; the JSON object with the three fields `tool`, `request_type` and `abort_reason` of
- * format 5 directly before `format_version` and the number 6; the log line with the number 6 and the
- * four fields `request_type`, `session_id`, `reason` and `abort_reason` of format 5 directly after
- * `run`, at its end.
+ * The outputs of the base in format 7 (the one change format 4 made does not touch a call without a
+ * route; format 6 changes only the number for a review request; format 7 adds origin, here unknown,
+ * since the environment of the rig names no session): the text with the number 7 in the line `run:`
+ * and the line `origin:` directly after it; the JSON object with `origin` directly after `session_id`,
+ * the three fields `tool`, `request_type` and `abort_reason` of format 5 directly before
+ * `format_version` and the number 7; the log line with the number 7 and the four fields
+ * `request_type`, `session_id`, `reason` and `abort_reason` of format 5 directly after `run`, at its
+ * end, with `origin` after `session_id`.
  */
-const textToFormat6 = (text) => changedOnce(text, ', format 3, ', ', format 6, ');
-const toFormat6 = (text) => changedOnce(text, '"format_version":3,', '"tool":"claude","request_type":"review","abort_reason":{"state":"observed","value":null},"format_version":6,');
-const LOG_FORMAT5_FIELDS = ',"request_type":"review","session_id":"00000000-0000-4000-8000-000000000001","reason":"verdict line found","abort_reason":{"state":"observed","value":null}';
-const logToFormat6 = (text) => {
+const ORIGIN_FIELD = `"origin":${JSON.stringify(UNKNOWN_ORIGIN)}`;
+const textToFormat7 = (text) => changedOnce(changedOnce(text, ', format 3, ', ', format 7, '), '\ncall: ', `\n${UNKNOWN_ORIGIN_LINE}\ncall: `);
+const toFormat7 = (text) => changedOnce(
+  changedOnce(text, '"format_version":3,', '"tool":"claude","request_type":"review","abort_reason":{"state":"observed","value":null},"format_version":7,'),
+  '"session_id":"00000000-0000-4000-8000-000000000001","answer_file"',
+  `"session_id":"00000000-0000-4000-8000-000000000001",${ORIGIN_FIELD},"answer_file"`,
+);
+const LOG_FORMAT7_FIELDS = `,"request_type":"review","session_id":"00000000-0000-4000-8000-000000000001",${ORIGIN_FIELD},"reason":"verdict line found","abort_reason":{"state":"observed","value":null}`;
+const logToFormat7 = (text) => {
   assert.ok(text.endsWith('}}\n'), 'the log line ends with the block run');
-  return `${changedOnce(text, '"format_version":3,', '"format_version":6,').slice(0, -2)}${LOG_FORMAT5_FIELDS}}\n`;
+  return `${changedOnce(text, '"format_version":3,', '"format_version":7,').slice(0, -2)}${LOG_FORMAT7_FIELDS}}\n`;
 };
 const seatOf = (text) => changedOnce(text, ASK_RUN, SEAT_RUN);
 /**
@@ -999,34 +1006,36 @@ const seatOf = (text) => changedOnce(text, ASK_RUN, SEAT_RUN);
 const textThinking = (text) => changedOnce(text, 'run thinking_requested: not_supported - none', 'run thinking_requested: not_requested - none');
 const jsonThinking = (text) => changedOnce(text, '"thinking_requested":{"state":"not_supported","value":null}', '"thinking_requested":{"state":"not_requested","value":null}');
 
-test('ask without a route: text output, JSON output and log line are byte for byte those of the base apart from the number of the format, the fields of format 5 (format 6) and thinking_requested of Claude', withRig(async (rig) => {
+test('ask without a route: text output, JSON output and log line are byte for byte those of the base apart from the number of the format, the fields of format 5, origin of format 7 and thinking_requested of Claude', withRig(async (rig) => {
   for (const json of [false, true]) {
     fs.rmSync(rig.files.log, { force: true });
     fs.rmSync(rig.files.answer, { force: true });
     const r = await ask(rig, ['--model', 'model-a', '--log', rig.files.log, '--answer', rig.files.answer], { json });
     assert.equal(r.exit, 0, r.lines.join('\n'));
-    const expected = json ? jsonThinking(toFormat6(BASE_ASK_JSON)) : textThinking(textToFormat6(BASE_ASK_TEXT));
+    const expected = json ? jsonThinking(toFormat7(BASE_ASK_JSON)) : textThinking(textToFormat7(BASE_ASK_TEXT));
     assert.ok(Buffer.from(r.lines.join('\n'), 'utf8').equals(Buffer.from(expected, 'utf8')), `stdout, json ${json}`);
     assert.deepEqual(r.errors, []);
-    assert.ok(fs.readFileSync(rig.files.log).equals(Buffer.from(jsonThinking(logToFormat6(BASE_ASK_LOG)), 'utf8')), `log line, json ${json}`);
+    assert.ok(fs.readFileSync(rig.files.log).equals(Buffer.from(jsonThinking(logToFormat7(BASE_ASK_LOG)), 'utf8')), `log line, json ${json}`);
   }
 }));
 
-test('panel without a seat through a route: stdout (text and JSON) is byte for byte that of the base apart from the panel format number and route null; the seat file a.ask.txt differs from the base only in the number of the format and thinking_requested of Claude, a.ask.json and the log line of the seat carry the fields of format 5 (format 6)', withRig(async (rig) => {
+test('panel without a seat through a route: stdout (text and JSON) is byte for byte that of the base apart from the panel format number, origin and route null; the seat file a.ask.txt differs from the base only in the number of the format, the line origin: and thinking_requested of Claude, a.ask.json and the log line of the seat carry the fields of format 5 and origin of format 7', withRig(async (rig) => {
   const seats = [{ id: 'a', tool: 'claude', role: 'voting', model: 'model-a' }];
   const text = await panel(rig, seats, { extra: [], json: false });
   assert.equal(text.exit, 0, text.lines.join('\n'));
-  assert.ok(Buffer.from(text.lines.join('\n'), 'utf8').equals(Buffer.from(changedOnce(BASE_PANEL_TEXT, ', format 1', ', format 2'), 'utf8')), 'text stdout');
+  const panelText = changedOnce(changedOnce(BASE_PANEL_TEXT, ', format 1', ', format 3'), '\nseat a: ', `\n${UNKNOWN_ORIGIN_LINE}\nseat a: `);
+  assert.ok(Buffer.from(text.lines.join('\n'), 'utf8').equals(Buffer.from(panelText, 'utf8')), 'text stdout');
   fs.rmSync(rig.files.log, { force: true });
   const r = await panel(rig, seats, { extra: [] });
   assert.equal(r.exit, 0, r.lines.join('\n'));
   const escaped = (name) => JSON.stringify(path.join(r.out, name)).slice(1, -1);
-  let expected = changedOnce(changedOnce(BASE_PANEL_JSON, '"format_version":1,', '"format_version":2,'), '"model_requested":"model-a",', '"model_requested":"model-a","route":null,');
+  let expected = changedOnce(changedOnce(BASE_PANEL_JSON, '"format_version":1,', '"format_version":3,'), '"model_requested":"model-a",', '"model_requested":"model-a","route":null,');
+  expected = changedOnce(expected, ',"seats":[', `,${ORIGIN_FIELD},"seats":[`);
   for (const [mark, name] of [['@REQUEST_FILE@', 'a.request.json'], ['@ASK_JSON_FILE@', 'a.ask.json'], ['@ASK_TEXT_FILE@', 'a.ask.txt'], ['@ANSWER_FILE@', 'a.answer.md']]) expected = changedOnce(expected, mark, escaped(name));
   assert.ok(Buffer.from(r.lines.join('\n'), 'utf8').equals(Buffer.from(expected, 'utf8')), 'JSON stdout');
   assert.deepEqual(r.errors, []);
-  assert.ok(fs.readFileSync(path.join(r.out, 'a.ask.json')).equals(Buffer.from(`${seatOf(jsonThinking(toFormat6(BASE_ASK_JSON)))}\n`, 'utf8')), 'a.ask.json');
-  assert.ok(fs.readFileSync(path.join(r.out, 'a.ask.txt')).equals(Buffer.from(`${seatOf(textThinking(textToFormat6(BASE_ASK_TEXT)))}\n`, 'utf8')), 'a.ask.txt');
-  const seatLog = `${seatOf(jsonThinking(logToFormat6(BASE_ASK_LOG))).slice(0, -2)},"panel":{"id":"mqp-20261130T090000000Z-01010101","seat":"a","round":1}}\n`;
+  assert.ok(fs.readFileSync(path.join(r.out, 'a.ask.json')).equals(Buffer.from(`${seatOf(jsonThinking(toFormat7(BASE_ASK_JSON)))}\n`, 'utf8')), 'a.ask.json');
+  assert.ok(fs.readFileSync(path.join(r.out, 'a.ask.txt')).equals(Buffer.from(`${seatOf(textThinking(textToFormat7(BASE_ASK_TEXT)))}\n`, 'utf8')), 'a.ask.txt');
+  const seatLog = `${seatOf(jsonThinking(logToFormat7(BASE_ASK_LOG))).slice(0, -2)},"panel":{"id":"mqp-20261130T090000000Z-01010101","seat":"a","round":1}}\n`;
   assert.ok(fs.readFileSync(rig.files.log).equals(Buffer.from(seatLog, 'utf8')), 'log line of the seat');
 }));

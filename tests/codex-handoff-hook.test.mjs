@@ -490,7 +490,8 @@ for (const [label, text] of [
 
 const BAD_FIELDS = [
   ['format_version', undefined, 'missing'],
-  ['format_version', 2, 'not 1'],
+  ['format_version', 3, 'neither 1 nor 2'],
+  ['format_version', 0, 'neither 1 nor 2, below'],
   ['format_version', '1', 'wrong type'],
   ['request_base64', undefined, 'missing'],
   ['request_base64', '', 'empty'],

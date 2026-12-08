@@ -78,7 +78,7 @@ valid UTF-8, is kept for the marker search. An invalid stderr changes no state o
 not a source of the verdict, as before), it only keeps B9 from green.
 
 A result of step 9 can carry `observations`, the raw values `modelquorum ask` checks for its block
-`run` (README.md, "Output (format 6)"), read from the same JSON output (`observationsOf` in
+`run` (README.md, "Output (format 7)"), read from the same JSON output (`observationsOf` in
 `proof.mjs`): `route_provider` from `modelUsage.<model>.provider` (`<model>` the model of the proof
 record), `cached_input_tokens` from `usage.cache_read_input_tokens` and `cache_creation_input_tokens`
 from `usage.cache_creation_input_tokens`. A field the output does not carry is left out.

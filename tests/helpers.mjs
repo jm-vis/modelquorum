@@ -38,6 +38,26 @@ export function assertSameValue(actual, expected, label) {
   assert.ok(isDeepStrictEqual(actual, expected), `${label}: values differ`);
 }
 
+/**
+ * The variables `ask` and `panel` read for the field `origin` (`scripts/origin.mjs`). The environments
+ * the tests build from the process environment leave them out (`withoutOriginVariables`), so the outputs
+ * do not depend on the session that runs the tests; a test of `origin` sets them itself.
+ */
+export const ORIGIN_VARIABLES = Object.freeze(['CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'MODELQUORUM_HOST_LABEL']);
+
+/** A copy of `env` without the variables of `ORIGIN_VARIABLES` (in any letter case). */
+export function withoutOriginVariables(env) {
+  const copy = { ...env };
+  for (const key of Object.keys(copy)) if (ORIGIN_VARIABLES.includes(key.toUpperCase())) delete copy[key];
+  return copy;
+}
+
+/** The origin of a call without a variable of `ORIGIN_VARIABLES`, without `--origin` and without a host source. */
+export const UNKNOWN_ORIGIN = Object.freeze({ state: 'unknown', tool: null, session_id: null, source: null, host: null, host_label: null });
+
+/** The text line of `UNKNOWN_ORIGIN`. */
+export const UNKNOWN_ORIGIN_LINE = 'origin: unknown, host none';
+
 /** A temp workspace with an inside part (the root) and an outside sibling folder. */
 export function makeWorkspace() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'mq-test-'));

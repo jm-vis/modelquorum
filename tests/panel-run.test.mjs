@@ -22,7 +22,7 @@ import { guestStartCounter as vibeGuests } from '../tools/vibe/run.mjs';
 import { derive } from './claude-helpers.mjs';
 import { makeRig as makeCodexRig, standInCallPath as codexStandInPath } from './codex-helpers.mjs';
 import { answerEntry, deriveStdout, makeStandIn as makeVibeStandIn, standInCallPath as vibeStandInPath, TEST_MODEL } from './vibe-helpers.mjs';
-import { assertSameList, makeWorkspace } from './helpers.mjs';
+import { assertSameList, makeWorkspace, UNKNOWN_ORIGIN_LINE, withoutOriginVariables } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_STAND_IN = path.join(here, 'panel-stand-in.mjs');
@@ -82,7 +82,7 @@ function makePanelRig() {
     dir,
     standIn,
     log: path.join(dir, 'runs.jsonl'),
-    env: { ...process.env, MQ_PANEL_DIR: standIn },
+    env: { ...withoutOriginVariables(process.env), MQ_PANEL_DIR: standIn },
     /** One seat of the stand-in: its model, its stdout text, optionally its exit code. */
     seat(model, output, exit) {
       fs.writeFileSync(path.join(standIn, `${model}.output.json`), typeof output === 'string' ? output : JSON.stringify(output));
@@ -536,8 +536,9 @@ test('run evidence: per seat one log line with run_id and panel id, seat, round;
   }
   const runOf = (id) => lines.find((entry) => entry.panel.seat === id).run_id;
   assertSameList(r.lines, [
-    // format 2 (the field route of every seat); the lines of a seat without a route are unchanged
-    `panel: started - id ${panelId}, round 3, mode parallel, seats 2, format 2`,
+    // format 3 (the line origin: after the line panel:); the lines of a seat without a route are unchanged
+    `panel: started - id ${panelId}, round 3, mode parallel, seats 2, format 3`,
+    UNKNOWN_ORIGIN_LINE,
     `seat a: approved (0) - tool claude, role voting, run ${runOf('a')}`,
     `seat b: revise (10) - tool claude, role advisory, run ${runOf('b')}`,
     `basket single: a.txt | line:1 | seats b | levels MUST | ${runOf('b')}-f001`,

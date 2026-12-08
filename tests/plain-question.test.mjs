@@ -519,7 +519,8 @@ test('plain_question 7: the text output of an answered call names rubric none, h
     const lines = r.lines.filter((line) => !RUN_LINE.test(line));
     assert.deepEqual(lines, [
       'request: read - tool claude',
-      'run: started - id mq-20261203T100000000Z-01010101, format 6, rubric none',
+      'run: started - id mq-20261203T100000000Z-01010101, format 7, rubric none',
+      'origin: unknown, host none',
       'call: ok - guest process ended',
       'proof: seen - model claude-sonnet-5-5, version 2.1.319, 5210 ms, 9 tokens in, 87 out, session 00000000-0000-4000-8000-000000000001',
       'log: written - one entry',
@@ -539,7 +540,7 @@ test('plain_question 7: without answered the findings lines are left out as well
   for (const prefix of ['findings:', 'finding:', 'class:', 'open:', 'discarded:', 'findings notes:']) {
     assert.ok(!r.lines.some((line) => line.startsWith(prefix)), prefix);
   }
-  assert.ok(r.lines.includes('run: started - id mq-20261203T100000000Z-01010101, format 6, rubric none'));
+  assert.ok(r.lines.includes('run: started - id mq-20261203T100000000Z-01010101, format 7, rubric none'));
   assert.equal(r.lines.at(-1), 'result: no_answer (11) - answer is empty');
   const json = await ask(plainRequest('claude'), { claude: noAnswer });
   assert.equal(json.json.findings, null);

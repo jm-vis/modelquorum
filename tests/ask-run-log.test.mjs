@@ -35,6 +35,11 @@ const STATE_NAMES = Object.freeze(['approved', 'revise', 'no_answer', 'error', '
 const ANSWERED = 'answer read, no verdict requested';
 const RUN_STATES = Object.freeze(['observed', 'not_observed', 'not_supported', 'not_requested']);
 const ABORT_STATES = Object.freeze(['observed', 'not_observed']);
+/** The field origin of format 7: its keys, states, tools and sources. */
+const ORIGIN_KEY_NAMES = Object.freeze(['state', 'tool', 'session_id', 'source', 'host', 'host_label']);
+const ORIGIN_STATE_NAMES = Object.freeze(['observed', 'given', 'unknown']);
+const ORIGIN_TOOL_NAMES = Object.freeze(['claude', 'codex', 'vibe']);
+const ORIGIN_SOURCE_NAMES = Object.freeze([null, 'option', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'handoff:option', 'handoff:CLAUDE_CODE_SESSION_ID', 'handoff:CODEX_THREAD_ID']);
 const RUN_KEY_NAMES = Object.freeze(['started_at', 'ended_at', 'call_duration_ms', 'guest_duration_ms', 'model_requested', 'model_reported', 'route_provider', 'model_provider', 'thinking_requested', 'thinking_effective', 'input_tokens', 'output_tokens', 'cached_input_tokens', 'cache_creation_input_tokens']);
 
 /** The fixed abort texts the product sets itself (`tools/codex/proof.mjs`, `tools/claude/proof.mjs`, `tools/vibe/proof.mjs`). */
@@ -48,19 +53,19 @@ const PRODUCT_TEXTS = Object.freeze([
 ]);
 
 /** The keys of the JSON output in their order; the optional ones in brackets of the list below. */
-const JSON_REQUIRED = Object.freeze(['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run']);
+const JSON_REQUIRED = Object.freeze(['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'origin', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run']);
 const JSON_OPTIONAL = Object.freeze(['thinking_requested', 'answer_file', 'route']);
 const JSON_RUN = Object.freeze(['id', ...RUN_KEY_NAMES]);
 const ROUTE_KEYS = Object.freeze(['id', 'tool', 'model', 'data_class']);
 
 /** The keys of a line of the run log in their order. */
-const LOG_REQUIRED = Object.freeze(['time', 'tool', 'version', 'model', 'duration_ms', 'tokens', 'state', 'findings', 'format_version', 'rubric_id', 'run_id', 'run', 'request_type', 'session_id', 'reason', 'abort_reason']);
+const LOG_REQUIRED = Object.freeze(['time', 'tool', 'version', 'model', 'duration_ms', 'tokens', 'state', 'findings', 'format_version', 'rubric_id', 'run_id', 'run', 'request_type', 'session_id', 'origin', 'reason', 'abort_reason']);
 const LOG_OPTIONAL = Object.freeze(['answer_file', 'route', 'panel']);
 const PANEL_KEYS = Object.freeze(['id', 'seat', 'round']);
 
 /** The order of the keys of the JSON output and of a log line, with the optional keys a run carries. */
-const jsonOrder = ({ thinking = false, answer = false, route = false } = {}) => ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', ...(thinking ? ['thinking_requested'] : []), ...(answer ? ['answer_file'] : []), ...(route ? ['route'] : []), 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'];
-const logOrder = ({ answer = false, route = false, panel = false } = {}) => ['time', 'tool', 'version', 'model', 'duration_ms', 'tokens', 'state', 'findings', ...(answer ? ['answer_file'] : []), 'format_version', 'rubric_id', 'run_id', 'run', 'request_type', 'session_id', 'reason', 'abort_reason', ...(route ? ['route'] : []), ...(panel ? ['panel'] : [])];
+const jsonOrder = ({ thinking = false, answer = false, route = false } = {}) => ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'origin', ...(thinking ? ['thinking_requested'] : []), ...(answer ? ['answer_file'] : []), ...(route ? ['route'] : []), 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'];
+const logOrder = ({ answer = false, route = false, panel = false } = {}) => ['time', 'tool', 'version', 'model', 'duration_ms', 'tokens', 'state', 'findings', ...(answer ? ['answer_file'] : []), 'format_version', 'rubric_id', 'run_id', 'run', 'request_type', 'session_id', 'origin', 'reason', 'abort_reason', ...(route ? ['route'] : []), ...(panel ? ['panel'] : [])];
 
 const observed = (value) => ({ state: 'observed', value });
 const NOT_OBSERVED = Object.freeze({ state: 'not_observed', value: null });
@@ -118,14 +123,14 @@ const withRig = (fn) => async () => {
  * run log as text and object. `call` is the result the call function returns (or a function that
  * returns or throws); `noCall: true` binds no call function for the tool.
  */
-async function askOnce(rig, { tool = 'claude', request, call, extra = [], noCall = false, callPaths: given, env = {}, installedVersion } = {}) {
+async function askOnce(rig, { tool = 'claude', request, call, extra = [], noCall = false, callPaths: given, env = {}, installedVersion, hostSource } = {}) {
   const requestFile = rig.request(request ?? validRequest({ tool }));
   const log = rig.next('runs.jsonl');
   const lines = [];
   const errors = [];
   let calls = 0;
   const callPaths = given ?? (noCall ? {} : { [tool]: async () => { calls += 1; return typeof call === 'function' ? call() : structuredClone(call); } });
-  const exit = await runAsk({ args: ['--request', requestFile, '--root', rig.ws.root, '--json', '--log', log, ...extra], callPaths, env, print: (line) => lines.push(line), printError: (line) => errors.push(line), now: () => NOW, randomBytes, ...(installedVersion ? { installedVersion } : {}) });
+  const exit = await runAsk({ args: ['--request', requestFile, '--root', rig.ws.root, '--json', '--log', log, ...extra], callPaths, env, print: (line) => lines.push(line), printError: (line) => errors.push(line), now: () => NOW, randomBytes, ...(installedVersion ? { installedVersion } : {}), ...(hostSource ? { hostSource } : {}) });
   assert.equal(lines.length, 1, 'stdout is one JSON object');
   const logText = fs.readFileSync(log, 'utf8');
   const logLines = logText.split('\n');
@@ -348,6 +353,10 @@ async function allOutputs(rig) {
   add('route', await askThroughRoute(rig));
   add('panel seat', await panelSeat(rig));
   for (const [label, input] of PLAIN_CASES) add(label, await askOnce(rig, input));
+  // format 7: an observed origin with a host and a label, and a given one without a host
+  const hostSource = () => '0123456789abcdef0123456789abcdef';
+  add('origin observed', await askOnce(rig, { call: provenResult('approved', 'verdict line found'), env: { CLAUDE_CODE_SESSION_ID: 'claude-session-1', MODELQUORUM_HOST_LABEL: 'work laptop' }, hostSource }));
+  add('origin given', await askOnce(rig, { call: provenResult('approved', 'verdict line found'), extra: ['--origin', 'vibe:vibe-session-2'] }));
   return { json, log };
 }
 
@@ -425,6 +434,14 @@ function sharedProblems(schema, runKeys) {
     problems.push(...objectProblems(schema, run.properties?.[key], ['state', 'value'], [], `run.${key}`));
     problems.push(...enumProblems(schema, resolveNode(schema, run.properties?.[key])?.properties?.state, RUN_STATES, `run.${key}.state`));
   }
+  problems.push(...objectProblems(schema, top.origin, ORIGIN_KEY_NAMES, [], 'origin'));
+  const origin = resolveNode(schema, top.origin) ?? {};
+  problems.push(...enumProblems(schema, origin.properties?.state, ORIGIN_STATE_NAMES, 'origin.state'));
+  problems.push(...enumProblems(schema, origin.properties?.tool, [...ORIGIN_TOOL_NAMES, null], 'origin.tool'));
+  problems.push(...enumProblems(schema, origin.properties?.source, ORIGIN_SOURCE_NAMES, 'origin.source'));
+  for (const key of ['session_id', 'host', 'host_label']) {
+    if (!sameSet(typeList(schema, origin.properties?.[key]), ['null', 'string'])) problems.push(`origin.${key}: type`);
+  }
   if (top.format_version?.const !== askModule.FORMAT_VERSION) problems.push('format_version');
   return problems;
 }
@@ -485,7 +502,7 @@ function validate(schema, node, value, where = '$', problems = []) {
   return problems;
 }
 
-test('format 6: docs/ask-output.schema.json names the required and the allowed keys of the JSON output, the enumerations and the four states, format_version 6', () => {
+test('format 7: docs/ask-output.schema.json names the required and the allowed keys of the JSON output, the enumerations, the four states and the field origin, format_version 7', () => {
   const schema = readSchema('ask-output.schema.json');
   assertSameList(outputSchemaProblems(schema), [], 'problems of the form');
   assert.equal(schema.$id, 'https://modelquorum.invalid/ask-output.schema.json');
@@ -493,11 +510,11 @@ test('format 6: docs/ask-output.schema.json names the required and the allowed k
   assert.equal(schema.additionalProperties, false);
   assert.equal(schema.properties.run.additionalProperties, false);
   assert.equal(schema.properties.format_version.const, askModule.FORMAT_VERSION);
-  assert.equal(askModule.FORMAT_VERSION, 6);
+  assert.equal(askModule.FORMAT_VERSION, 7);
   assert.equal(Object.hasOwn(schema.properties, 'panel'), false, 'no field panel');
 });
 
-test('format 6: docs/run-log.schema.json names the required and the allowed keys of a log line, the enumerations and the four states, format_version 6', () => {
+test('format 7: docs/run-log.schema.json names the required and the allowed keys of a log line, the enumerations, the four states and the field origin, format_version 7', () => {
   const schema = readSchema('run-log.schema.json');
   assertSameList(logSchemaProblems(schema), [], 'problems of the form');
   assert.equal(schema.$id, 'https://modelquorum.invalid/run-log.schema.json');
@@ -585,7 +602,7 @@ test('format 5: the order of the keys of the JSON output is the order of format 
   const route = await askThroughRoute(rig);
   assertSameList(keysOf(route.jsonText), jsonOrder({ route: true }), 'JSON output through a route');
   // the three new fields directly before format_version, in the text itself
-  assert.ok(plain.jsonText.includes(',"tool":"claude","request_type":"review","abort_reason":{"state":"observed","value":null},"format_version":6,'), 'the text of the three fields');
+  assert.ok(plain.jsonText.includes(',"tool":"claude","request_type":"review","abort_reason":{"state":"observed","value":null},"format_version":7,'), 'the text of the three fields');
 }));
 
 test('format 5: the order of the keys of a log line is the order of format 5, without and with the optional fields, through a route and for a seat of panel', withRig(async (rig) => {
@@ -600,8 +617,8 @@ test('format 5: the order of the keys of a log line is the order of format 5, wi
   // a seat of panel always writes its answer file (`--answer` of the seat)
   assertSameList(keysOf(seat.logLine), logOrder({ answer: true, panel: true }), 'log line of a seat of panel');
   assertSameList(keysOf(seat.jsonText), jsonOrder({ answer: true }), 'the seat file a.ask.json');
-  // the four new fields directly after run, in the text itself
-  assert.ok(plain.logLine.endsWith('},"request_type":"review","session_id":"session-under-test","reason":"verdict line found","abort_reason":{"state":"observed","value":null}}'), 'the text of the four fields');
+  // the four fields of format 5 directly after run, with origin of format 7 after session_id, in the text itself
+  assert.ok(plain.logLine.endsWith('},"request_type":"review","session_id":"session-under-test","origin":{"state":"unknown","tool":null,"session_id":null,"source":null,"host":null,"host_label":null},"reason":"verdict line found","abort_reason":{"state":"observed","value":null}}'), 'the text of the four fields and origin');
 }));
 
 // ---------------------------------------------------------------------------------------------
@@ -611,9 +628,9 @@ test('format 6, plain_question answered: state answered, exit code 16, verdict, 
   const r = await askOnce(rig, PLAIN_CASES[0][1]);
   assert.equal(r.exit, 16);
   assert.deepEqual([r.json.state, r.json.exit_code, r.json.verdict, r.json.findings, r.json.rubric_id, r.json.reason], ['answered', 16, null, null, null, ANSWERED]);
-  assert.deepEqual([r.json.request_type, r.json.session_id, r.json.format_version], ['plain_question', 'session-under-test', 6]);
+  assert.deepEqual([r.json.request_type, r.json.session_id, r.json.format_version], ['plain_question', 'session-under-test', 7]);
   assertSameValue(r.json.abort_reason, observed(null), 'json abort_reason');
-  assert.deepEqual([r.entry.state, r.entry.findings, r.entry.rubric_id, r.entry.request_type, r.entry.session_id, r.entry.format_version, r.entry.reason], ['answered', null, null, 'plain_question', 'session-under-test', 6, ANSWERED]);
+  assert.deepEqual([r.entry.state, r.entry.findings, r.entry.rubric_id, r.entry.request_type, r.entry.session_id, r.entry.format_version, r.entry.reason], ['answered', null, null, 'plain_question', 'session-under-test', 7, ANSWERED]);
   assert.equal(r.entry.version, '0.0.0-test', 'a proven record');
   assertSameList(keysOf(r.jsonText), jsonOrder(), 'the order of the JSON output');
   assertSameList(keysOf(r.logLine), logOrder(), 'the order of the log line');

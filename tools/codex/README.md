@@ -476,7 +476,7 @@ the caller (its window, its request text with the call reference):
 The protection probe needs form 1 as well: without it the boundary is `unverified`.
 
 A result of the evaluation, once the proof record of the round is mapped, also carries `observations`,
-the raw values `modelquorum ask` checks for its block `run` (README.md, "Output (format 6)"), read
+the raw values `modelquorum ask` checks for its block `run` (README.md, "Output (format 7)"), read
 from the same evidence as the proof record (`observationsOf` in `proof.mjs`): `route_provider` from
 `model_provider` of the session meta lines of the thread (only when they all carry the same value) and
 `cached_input_tokens` from `usage` of the one `turn.completed` of the output. A value the evidence does

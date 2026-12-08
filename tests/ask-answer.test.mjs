@@ -257,7 +257,7 @@ test('confidentiality: the answer text is in the answer file only, never on stdo
       if (json) {
         const value = JSON.parse(r.lines[0]);
         assert.equal(value.answer_file, 'written');
-        assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'answer_file', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'], 'json fields with --answer');
+        assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'origin', 'answer_file', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'], 'json fields with --answer');
       }
     }
   }, { output: derive((o) => { o.result = answer; }) });
@@ -587,16 +587,16 @@ test('codex: the result skipped (tool not reachable) carries answerOfRound false
   }
 });
 
-test('claude: thinking_requested is not_requested without --thinking and observed with it; thinking_effective stays not_supported; format 6', () =>
+test('claude: thinking_requested is not_requested without --thinking and observed with it; thinking_effective stays not_supported; format 7', () =>
   withClaude(async ({ ws, files, env, paths }) => {
     const req = files.request(validRequest());
     const without = JSON.parse((await ask(['--request', req, '--root', ws.root, '--json'], { callPaths: counted(paths).callPaths, env })).lines[0]);
     assertSameValue([without.run.thinking_requested, without.run.thinking_effective], [{ state: 'not_requested', value: null }, { state: 'not_supported', value: null }], 'without --thinking');
     assert.equal(Object.hasOwn(without, 'thinking_requested'), false, 'no top-level field without --thinking');
-    assert.equal(without.format_version, 6);
+    assert.equal(without.format_version, 7);
     const withLevel = JSON.parse((await ask(['--request', req, '--root', ws.root, '--thinking', 'high', '--json'], { callPaths: counted(paths).callPaths, env })).lines[0]);
     assertSameValue([withLevel.run.thinking_requested, withLevel.run.thinking_effective], [{ state: 'observed', value: 'high' }, { state: 'not_supported', value: null }], 'with --thinking high');
     assert.equal(withLevel.thinking_requested, 'high');
-    assert.equal(withLevel.format_version, 6);
+    assert.equal(withLevel.format_version, 7);
     assertSameList(Object.keys(withLevel.run), Object.keys(without.run), 'the same fields of the block run');
   }));

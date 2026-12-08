@@ -39,7 +39,11 @@
 // protocol reader (`checkAnswerWithFindings`) returns for it is printed. The one place the answer
 // text is written is the answer file of `--answer`, a file of its own; stdout and the run log only
 // say whether it was created. The printed lines are described in README.md (paragraph "Output
-// (format 6)").
+// (format 7)").
+//
+// The origin of the call (`origin`, `scripts/origin.mjs`) is determined once, after step 3 and directly
+// before step 4 (a usage error reads no device id), or handed in by `panel`; it goes to the outputs and
+// the run log, never to the building block.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -56,6 +60,7 @@ import { PLAIN_TOKEN } from '../tools/shared/recipe.mjs';
 import { checkCallWithoutStart } from '../tools/vibe/call-path.mjs';
 import { DEFAULT_MODEL as VIBE_DEFAULT_MODEL, isThinkingLevel, MAX_THINKING_LENGTH } from '../tools/vibe/recipe.mjs';
 import { lineSafe, shown } from '../tools/vibe/selftest-run.mjs';
+import { NO_HOST_SOURCE, ORIGIN_OPTION_REASON, ORIGIN_RECORD_REASON, originLine, originOf, parseOriginOption, parseOriginRecord, recordOf, resolveOrigin } from './origin.mjs';
 import { chooseRoute, routeFiles, routeLine } from './routes.mjs';
 
 /** Time limit of a call when `--timeout-ms` is not given, a setting of this entry. */
@@ -99,9 +104,13 @@ export const ASK_OPTIONS = Object.freeze({
   '--fallback': 'text',
   '--routes': 'text',
   '--state': 'text',
+  '--origin': 'text',
+  // Internal: only the Codex hook of `--handoff` passes it (the origin record of the envelope); it is
+  // not in the usage line and not in the option table of README.md.
+  '--origin-record': 'text',
 });
 
-export const ASK_USAGE = 'usage: modelquorum ask --request <file> --root <folder> [--model <name>] [--thinking <level>] [--session <id>] [--timeout-ms <n>] [--max-turns <n>] [--json] [--log <file>] [--answer <file>] [--handoff] [--route <id> | --fallback <name>] [--routes <file>] [--state <file>]';
+export const ASK_USAGE = 'usage: modelquorum ask --request <file> --root <folder> [--model <name>] [--thinking <level>] [--session <id>] [--timeout-ms <n>] [--max-turns <n>] [--json] [--log <file>] [--answer <file>] [--handoff] [--route <id> | --fallback <name>] [--routes <file>] [--state <file>] [--origin <tool>:<id>]';
 /** Exit code of a usage error; not a result state. */
 export const USAGE_EXIT = 2;
 
@@ -120,9 +129,12 @@ export const NO_VERSION_STEP = async () => ({ ok: false, reason: 'no version ste
  * `abort_reason`; every field of version 4 is unchanged. Version 6: the request type
  * `plain_question` with the state `answered` (exit code 16); for it `rubric_id`, `verdict` and
  * `findings` are null and the text output names `rubric none` and has no findings lines; for the three
- * other request types every value is that of version 5.
+ * other request types every value is that of version 5. Version 7: the field `origin` (the session that
+ * started the call, `scripts/origin.mjs`) in the JSON object and in the run log entry, each directly
+ * after `session_id`, and the text line `origin:` after the line `run:`; every other value is that of
+ * version 6.
  */
-export const FORMAT_VERSION = 6;
+export const FORMAT_VERSION = 7;
 
 /**
  * The fixed abort texts the building blocks set themselves in the field `abort_reason` of a proof
@@ -293,6 +305,10 @@ export function parseAskArguments(args) {
   const routed = has('--route') || has('--fallback');
   if (routed && has('--model')) return usageError('--model', 'not with --route or --fallback (the route names the model)');
   for (const option of ['--routes', '--state']) if (has(option) && !routed) return usageError(option, 'only with --route or --fallback');
+  // The origin: a given one (`<tool>:<id>`) or the origin record of a handoff, never both.
+  if (has('--origin') && has('--origin-record')) return usageError('--origin-record', 'not with --origin');
+  if (has('--origin') && parseOriginOption(parsed.options['--origin']) === null) return usageError('--origin', ORIGIN_OPTION_REASON);
+  if (has('--origin-record') && parseOriginRecord(parsed.options['--origin-record']) === null) return usageError('--origin-record', ORIGIN_RECORD_REASON);
   return parsed;
 }
 
@@ -781,15 +797,18 @@ export function runBlock({ startedAt, endedAt, tool, model, thinking, proven, pr
  * `request_type` (`requestTypeOf`), `session_id` (the session id of a proven record, otherwise null,
  * the value of the JSON output), `reason` (the reason of the result, the text of the JSON output) and
  * `abort_reason` (`abortReasonOf`, the one field that takes a value from a record that is not proven).
- * With `--answer`, `answer_file` (`written`, `none` or `error`,
+ * Format 7 adds `origin` (the origin of the call, the value of the JSON output) directly after
+ * `session_id`, in every entry. With `--answer`, `answer_file` (`written`, `none` or `error`,
  * see `runAsk`) stands before `format_version`; without it the key is absent. For a seat of `panel`
  * (`askOutcome` with `panel`), the field `panel` (`{id, seat, round}`) comes last; a run of `ask`
  * without `panel` has no such key. A call through a route carries the field `route` with the
  * route id after `abort_reason` (before `panel`), whatever the proof shows; without a route the key is
- * absent. No request text, no answer, no environment value. For a `plain_question` request
- * (`requestType`) `rubric_id` is null; `findings` is then null as well (the caller hands in none).
+ * absent. No request text, no answer, and no environment value but the two of `origin`
+ * (`origin.session_id` from its fixed variable and `origin.host_label`; `scripts/origin.mjs`). For a
+ * `plain_question` request (`requestType`) `rubric_id` is null; `findings` is then null as well (the
+ * caller hands in none).
  */
-export function logEntry({ time, tool, state, proof, proven, findings, runId, run, requestType, sessionId, reason, abortReason, answerFile, panel, route }) {
+export function logEntry({ time, tool, state, proof, proven, findings, runId, run, requestType, sessionId, origin, reason, abortReason, answerFile, panel, route }) {
   const sure = proven === true && proof !== null;
   const text = (value) => (sure && typeof value === 'string' && value.trim() !== '' ? value : null);
   const count = (value) => (sure && Number.isSafeInteger(value) && value >= 0 ? value : null);
@@ -817,6 +836,7 @@ export function logEntry({ time, tool, state, proof, proven, findings, runId, ru
     run,
     request_type: requestType,
     session_id: sessionId,
+    origin,
     reason,
     abort_reason: abortReason,
     ...(route === undefined ? {} : { route }),
@@ -887,14 +907,21 @@ export const HANDOFF_FILES = Object.freeze({ envelope: 'envelope.json', claimed:
  */
 export const HANDOFF_MAX_TIMEOUT_MS = 540000;
 
-/** The fields of an envelope, in the order they are written; `thinking` is optional. */
-export const ENVELOPE_FIELDS = Object.freeze(['format_version', 'request_base64', 'root', 'model', 'max_turns', 'timeout_ms', 'thinking']);
+/**
+ * The fields of an envelope, in the order they are written; `thinking` is optional. `origin` (format 2)
+ * is the origin record of the handing session (`recordOf`, without `host`): always written, optional
+ * when read (an envelope of format 1 has none).
+ */
+export const ENVELOPE_FIELDS = Object.freeze(['format_version', 'request_base64', 'root', 'model', 'max_turns', 'timeout_ms', 'thinking', 'origin']);
 
-/** The value of `format_version` of an envelope. */
-export const ENVELOPE_FORMAT_VERSION = 1;
+/** The value of `format_version` of an envelope that `ask --handoff` writes. Format 2: the field `origin`. */
+export const ENVELOPE_FORMAT_VERSION = 2;
+
+/** The values of `format_version` the Codex hook reads; `origin` only in format 2. */
+export const ENVELOPE_READ_VERSIONS = Object.freeze([1, 2]);
 
 /** The options that cannot go with `--handoff`. */
-export const HANDOFF_EXCLUDED = Object.freeze(['--session', '--json', '--answer', '--log', '--route', '--fallback', '--routes', '--state']);
+export const HANDOFF_EXCLUDED = Object.freeze(['--session', '--json', '--answer', '--log', '--route', '--fallback', '--routes', '--state', '--origin-record']);
 
 /** The fixed number of tries for a fresh handoff folder before `ask` gives up. */
 const HANDOFF_TRIES = 5;
@@ -989,7 +1016,7 @@ export function writeHandoffEnvelope({ cwd, envelope, randomBytes, write = fs.wr
  * the full check of the Vibe block without a start, and the envelope. Returns the outcome `runAsk`
  * prints: a refusal (`{refused: true, ...}`) or `{refused: false, handoff: true, exit, lines}`.
  */
-function handoffOutcome({ options, cwd, platform, randomBytes, checkVibe, handoffWrite, refuse }) {
+function handoffOutcome({ options, env, cwd, platform, randomBytes, checkVibe, handoffWrite, refuse }) {
   if (platform !== 'win32') return refuse(usageError('--handoff', 'only on Windows'));
   for (const option of HANDOFF_EXCLUDED) {
     if (Object.hasOwn(options, option)) return refuse(usageError(option, 'not with --handoff'));
@@ -1025,6 +1052,9 @@ function handoffOutcome({ options, cwd, platform, randomBytes, checkVibe, handof
     max_turns: maxTurns,
     timeout_ms: timeoutMs,
     ...(thinking === undefined ? {} : { thinking }),
+    // The origin of this session without `host`: the `ask` the hook starts on the host reads its own
+    // device id. No device id is read here.
+    origin: recordOf(originOf({ option: options['--origin'], env, host: null })),
   };
   const written = writeHandoffEnvelope({ cwd: path.resolve(cwd), envelope, randomBytes, write: handoffWrite });
   if (!written.ok) return failed('envelope could not be written');
@@ -1049,14 +1079,16 @@ const locationOf = (item) => (item.line !== null && item.line !== undefined ? (i
  *   process); `logWrite`: the write function of the run log (default `fs.writeSync`); `logClose`:
  *   its close function (default `fs.closeSync`); `logRead`: its read function for the last byte
  *   (default `fs.readSync`); `answerWrite` and `answerClose`: the write and the close function of the
- *   answer file (default `fs.writeSync` and `fs.closeSync`)
+ *   answer file (default `fs.writeSync` and `fs.closeSync`); `hostSource`: the source of the device id
+ *   for `origin.host` (`scripts/origin.mjs`), called at most once (default: none, so `host` is null;
+ *   the entry binds `readMachineId`)
  * @returns {Promise<number>} the exit code
  */
-export async function runAsk({ args, callPaths, env, print = (line) => console.log(line), printError = (line) => console.error(line), now = () => Date.now(), randomBytes = (size) => crypto.randomBytes(size), cwd = process.cwd(), logWrite = fs.writeSync, logClose = fs.closeSync, logRead = fs.readSync, answerWrite = fs.writeSync, answerClose = fs.closeSync, platform = process.platform, checkVibe = checkCallWithoutStart, handoffWrite = fs.writeSync, installedVersion }) {
+export async function runAsk({ args, callPaths, env, print = (line) => console.log(line), printError = (line) => console.error(line), now = () => Date.now(), randomBytes = (size) => crypto.randomBytes(size), cwd = process.cwd(), logWrite = fs.writeSync, logClose = fs.closeSync, logRead = fs.readSync, answerWrite = fs.writeSync, answerClose = fs.closeSync, platform = process.platform, checkVibe = checkCallWithoutStart, handoffWrite = fs.writeSync, installedVersion, hostSource = NO_HOST_SOURCE }) {
   // The line `route:` of a call through a route is shown before the call of the building block: on
   // stdout in text mode, on the error output with `--json` (stdout stays the one JSON object).
   const announce = (line, json) => (json ? printError(line) : print(line));
-  const outcome = await askOutcome({ args, callPaths, env, now, randomBytes, cwd, logWrite, logClose, logRead, answerWrite, answerClose, platform, checkVibe, handoffWrite, installedVersion, announce });
+  const outcome = await askOutcome({ args, callPaths, env, now, randomBytes, cwd, logWrite, logClose, logRead, answerWrite, answerClose, platform, checkVibe, handoffWrite, installedVersion, announce, hostSource });
   if (outcome.refused) {
     for (const line of outcome.usageLines) print(line);
     return outcome.exit;
@@ -1087,9 +1119,11 @@ export async function runAsk({ args, callPaths, env, print = (line) => console.l
  * null). Prints nothing but the line `route:` of a call
  * through a route, which goes to `announce(line, json, route)` before the building block is called. Takes
  * the input of `runAsk` without `print` and `printError`; `installedVersion({tool, env})` is the
- * version step of a route (default: none, so a route call ends before its block).
+ * version step of a route (default: none, so a route call ends before its block). `origin` is the
+ * origin `panel` determined once for the whole panel: a seat takes it unchanged, `host` included, and
+ * reads no device id itself; without it the call determines its own (`resolveOrigin`, with `hostSource`).
  */
-export async function askOutcome({ args, callPaths, env, now = () => Date.now(), randomBytes = (size) => crypto.randomBytes(size), cwd = process.cwd(), logWrite = fs.writeSync, logClose = fs.closeSync, logRead = fs.readSync, answerWrite = fs.writeSync, answerClose = fs.closeSync, panel, platform = process.platform, checkVibe = checkCallWithoutStart, handoffWrite = fs.writeSync, installedVersion = NO_VERSION_STEP, announce = () => {} }) {
+export async function askOutcome({ args, callPaths, env, now = () => Date.now(), randomBytes = (size) => crypto.randomBytes(size), cwd = process.cwd(), logWrite = fs.writeSync, logClose = fs.closeSync, logRead = fs.readSync, answerWrite = fs.writeSync, answerClose = fs.closeSync, panel, platform = process.platform, checkVibe = checkCallWithoutStart, handoffWrite = fs.writeSync, installedVersion = NO_VERSION_STEP, announce = () => {}, origin: handedOrigin, hostSource = NO_HOST_SOURCE }) {
   askEntryCounter.count += 1;
   // The route the call chose (steps 3 to 5 of a route); a refusal carries it for `panel` (`route`: the
   // route, or null before or without a choice).
@@ -1104,7 +1138,7 @@ export async function askOutcome({ args, callPaths, env, now = () => Date.now(),
   // of `panel` never carries it.
   if (options['--handoff'] === true) {
     if (panel !== undefined) return refuse(usageError('--handoff', 'not in a panel'));
-    return handoffOutcome({ options, cwd, platform, randomBytes, checkVibe, handoffWrite, refuse });
+    return handoffOutcome({ options, env, cwd, platform, randomBytes, checkVibe, handoffWrite, refuse });
   }
   const json = options['--json'] === true;
   const at = (value) => path.resolve(cwd, value);
@@ -1162,6 +1196,10 @@ export async function askOutcome({ args, callPaths, env, now = () => Date.now(),
     // The line `route:` directly before the call of the building block, through the output boundary.
     announce(lineSafe(routeLine(chosen.route)), json, chosen.route);
   }
+
+  // The origin of the call, once, after every usage error: the one handed in by `panel` unchanged, or
+  // the own one (the device id read at most once). It is not part of the call of the building block.
+  const origin = handedOrigin !== undefined ? { ...handedOrigin } : resolveOrigin({ option: options['--origin'], recordText: options['--origin-record'], env, hostSource });
 
   // Step 4: the building block. Its result is read through `OUTPUT_FIELDS` only. From here on the call is
   // a run with its own id: the clock is read directly before the attempt and directly after it, also
@@ -1227,12 +1265,12 @@ export async function askOutcome({ args, callPaths, env, now = () => Date.now(),
   let logged;
   if (options['--log'] !== undefined) {
     const time = new Date(now()).toISOString();
-    logged = appendLogLine(at(options['--log']), logEntry({ time, tool, state, proof, proven, findings, runId, run: runValues, requestType, sessionId, reason, abortReason, answerFile, panel, route: routeShown?.id }), logWrite, logClose, logRead);
+    logged = appendLogLine(at(options['--log']), logEntry({ time, tool, state, proof, proven, findings, runId, run: runValues, requestType, sessionId, origin, reason, abortReason, answerFile, panel, route: routeShown?.id }), logWrite, logClose, logRead);
   }
 
   // Both outputs from this one result: the JSON object of `--json` with its lines on the error
   // output, and the lines of the text output.
-  const jsonText = JSON.stringify({ state, exit_code: exit, verdict, reason, proof, findings, session_id: sessionId, ...(thinking === undefined ? {} : { thinking_requested: thinking }), ...(answerFile === undefined ? {} : { answer_file: answerFile }), ...(routeShown === undefined ? {} : { route: routeShown }), tool, request_type: requestType, abort_reason: abortReason, format_version: FORMAT_VERSION, rubric_id: rubricIdOf(requestType), run: { id: runId, ...runValues } });
+  const jsonText = JSON.stringify({ state, exit_code: exit, verdict, reason, proof, findings, session_id: sessionId, origin, ...(thinking === undefined ? {} : { thinking_requested: thinking }), ...(answerFile === undefined ? {} : { answer_file: answerFile }), ...(routeShown === undefined ? {} : { route: routeShown }), tool, request_type: requestType, abort_reason: abortReason, format_version: FORMAT_VERSION, rubric_id: rubricIdOf(requestType), run: { id: runId, ...runValues } });
   // stdout stays the one JSON object; a failed answer file or entry is named on the error output,
   // without a path.
   const errorLines = [];
@@ -1246,6 +1284,8 @@ export async function askOutcome({ args, callPaths, env, now = () => Date.now(),
   // The call of the building block was reached (step 4); the line states the run id and the two
   // constants of the output, not that a guest process started (that is the line `call:`).
   step('run', 'started', `id ${runId}, format ${FORMAT_VERSION}, rubric ${rubricIdOf(requestType) ?? 'none'}`);
+  // The origin of the call, directly after `run:` (`originLine`; its values pass `ORIGIN_ID`, `HOST_FORM`).
+  emit(originLine(origin));
   const started = ownField(result, 'started') === true;
   if (state === 'skipped') step('resolve', 'skipped', reason);
   else step('call', started ? 'ok' : 'error', started ? 'guest process ended' : reason);

@@ -111,8 +111,10 @@ test('the good case writes one envelope and prints exactly the handoff line', ()
     assert.ok(match !== null, r.lines[0]);
     assert.deepEqual(rig.listing(), [match[1], `${match[1]}/envelope.json`]);
     const envelope = JSON.parse(fs.readFileSync(path.join(rig.handoffFolder(), match[1], 'envelope.json'), 'utf8'));
-    assert.deepEqual(Object.keys(envelope), ['format_version', 'request_base64', 'root', 'model', 'max_turns', 'timeout_ms']);
-    assert.equal(envelope.format_version, 1);
+    assert.deepEqual(Object.keys(envelope), ['format_version', 'request_base64', 'root', 'model', 'max_turns', 'timeout_ms', 'origin']);
+    assert.equal(envelope.format_version, 2);
+    // no origin in the environment of this call: the record of unknown, without host
+    assert.deepEqual(envelope.origin, { state: 'unknown', tool: null, session_id: null, source: null, host_label: null });
     assert.equal(Buffer.from(envelope.request_base64, 'base64').toString('utf8'), requestText);
     assert.equal(envelope.root, rig.root);
     assert.equal(envelope.model, MODEL);
@@ -161,7 +163,7 @@ test('--handoff for another guest is a usage error', () =>
     assert.equal(fs.existsSync(rig.handoffFolder()), false);
   }));
 
-for (const [option, extra] of [['--session', ['--session', 'abc']], ['--json', ['--json']], ['--answer', ['--answer', 'x.md']], ['--log', ['--log', 'x.log']]]) {
+for (const [option, extra] of [['--session', ['--session', 'abc']], ['--json', ['--json']], ['--answer', ['--answer', 'x.md']], ['--log', ['--log', 'x.log']], ['--origin-record', ['--origin-record', '{"state":"unknown","tool":null,"session_id":null,"source":null,"host_label":null}']]]) {
   test(`--handoff with ${option} is a usage error before anything is written`, () =>
     withRig(async (rig) => {
       const r = await handoff(['--request', rig.request(vibeRequest()), '--root', rig.root, '--model', MODEL, ...extra], { cwd: rig.cwd });

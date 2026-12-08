@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://modelquorum.invalid/run-log.schema.json",
-  "title": "modelquorum run log line (format 6)",
-  "description": "One line of the run log that modelquorum ask --log appends (one JSON object per line), format 6. The writer of the repository (scripts/ask.mjs) is binding; this schema describes the basic form (field names, types, enumerations, null where allowed). The rules beyond it (when a value is proven, the rule of abort_reason, the order of the fields) are described in README.md, section Run log. A line holds no request text, no answer and no environment value.",
+  "title": "modelquorum run log line (format 7)",
+  "description": "One line of the run log that modelquorum ask --log appends (one JSON object per line), format 7. The writer of the repository (scripts/ask.mjs) is binding; this schema describes the basic form (field names, types, enumerations, null where allowed). The rules beyond it (when a value is proven, the rule of abort_reason, the order of the fields) are described in README.md, section Run log. A line holds no request text, no answer and no environment value, apart from the field origin: the session id of a variable of the environment and the free text of MODELQUORUM_HOST_LABEL.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["time", "tool", "version", "model", "duration_ms", "tokens", "state", "findings", "format_version", "rubric_id", "run_id", "run", "request_type", "session_id", "reason", "abort_reason"],
+  "required": ["time", "tool", "version", "model", "duration_ms", "tokens", "state", "findings", "format_version", "rubric_id", "run_id", "run", "request_type", "session_id", "origin", "reason", "abort_reason"],
   "properties": {
     "time": { "type": "string" },
     "tool": { "$ref": "#/$defs/tool" },
@@ -34,7 +34,7 @@
       }
     },
     "answer_file": { "enum": ["written", "none", "error"], "description": "Only with --answer." },
-    "format_version": { "const": 6 },
+    "format_version": { "const": 7 },
     "rubric_id": { "type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$", "description": "The id of the review rubric; null for a plain_question request, which carries no rubric." },
     "run_id": { "type": "string", "pattern": "^mq-[0-9]{8}T[0-9]{9}Z-[0-9a-f]{8}$" },
     "run": {
@@ -60,6 +60,7 @@
     },
     "request_type": { "type": ["string", "null"], "enum": ["review", "plan_discussion", "second_opinion", "plain_question", null], "description": "The field type of the request when it is a known request type, otherwise null." },
     "session_id": { "type": ["string", "null"], "description": "The session id of a proven record, otherwise null." },
+    "origin": { "$ref": "#/$defs/origin" },
     "reason": { "type": "string", "description": "The reason of the result, the same text as reason of the JSON output." },
     "abort_reason": { "$ref": "#/$defs/abortReason" },
     "route": { "type": "string", "description": "Only for a call through a route: the route id." },
@@ -76,6 +77,20 @@
     }
   },
   "$defs": {
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "tool", "session_id", "source", "host", "host_label"],
+      "description": "The session that started the call, as the call path reported it (format 7). observed: read from a variable of the environment; given: passed with --origin; unknown: neither. This names the call path the caller took; it is not a proof of who the caller is. host is a one-way value of the device id, never the device id itself; host_label is the free text of MODELQUORUM_HOST_LABEL.",
+      "properties": {
+        "state": { "enum": ["observed", "given", "unknown"] },
+        "tool": { "type": ["string", "null"], "enum": ["claude", "codex", "vibe", null], "description": "null only for unknown." },
+        "session_id": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9._][A-Za-z0-9._-]{0,127}$", "description": "The session id of the originating tool; null only for unknown." },
+        "source": { "type": ["string", "null"], "enum": [null, "option", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "handoff:option", "handoff:CLAUDE_CODE_SESSION_ID", "handoff:CODEX_THREAD_ID"], "description": "Where the value came from: the option, the name of the variable, or handoff: and the source the handing-off call recorded; null only for unknown." },
+        "host": { "type": ["string", "null"], "pattern": "^h1-[0-9a-f]{32}$", "description": "The first 32 hex digits of a SHA-256 over a fixed domain and the device id, or null when the device id could not be read." },
+        "host_label": { "type": ["string", "null"], "pattern": "^[ -~]{1,64}$", "description": "MODELQUORUM_HOST_LABEL, trimmed, 1 to 64 printable ASCII characters, otherwise null." }
+      }
+    },
     "tool": { "enum": ["claude", "codex", "vibe"] },
     "runValue": {
       "type": "object",

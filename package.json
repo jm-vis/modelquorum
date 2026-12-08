@@ -1,6 +1,6 @@
 {
   "name": "modelquorum",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Let your AI coding tools consult each other: one leads, others review, read-only and with proof.",
   "keywords": [
     "ai-coding-tools",
@@ -25,6 +25,7 @@
     "scripts/command.mjs",
     "scripts/crosscheck.mjs",
     "scripts/modelquorum.mjs",
+    "scripts/origin.mjs",
     "scripts/panel-baskets.mjs",
     "scripts/panel-state.mjs",
     "scripts/panel.mjs",

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://modelquorum.invalid/panel-output.schema.json",
+  "title": "modelquorum panel --json output (format 3)",
+  "description": "The one JSON object that modelquorum panel --json prints on stdout, format 3. The writer of the repository (scripts/panel.mjs) is binding; this schema describes the basic form (field names, types, enumerations, null where allowed). The rules beyond it (the overall state, the baskets, the order of the seats) are described in README.md, section Panel. A usage error before the start (exit code 2) prints no object. The seat files a.ask.json and the run log follow docs/ask-output.schema.json and docs/run-log.schema.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "panel", "origin", "seats", "baskets", "state", "exit_code", "reason"],
+  "properties": {
+    "format_version": { "const": 3 },
+    "panel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "round", "mode"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^mqp-[0-9]{8}T[0-9]{9}Z-[0-9a-f]{8}$" },
+        "round": { "type": "integer" },
+        "mode": { "enum": ["parallel", "sequential"] }
+      }
+    },
+    "origin": { "$ref": "#/$defs/origin" },
+    "seats": { "type": "array", "items": { "$ref": "#/$defs/seat" } },
+    "baskets": { "type": "array", "items": { "$ref": "#/$defs/basket" } },
+    "state": { "enum": ["approved", "revise", "escalate", "not_conducted"] },
+    "exit_code": { "type": "integer" },
+    "reason": { "type": "string" }
+  },
+  "$defs": {
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "tool", "session_id", "source", "host", "host_label"],
+      "description": "The session that started the panel, determined once before the first seat; every seat carries the same origin in its seat file and its log line. Its form is that of the field origin of docs/ask-output.schema.json. This names the call path the caller took; it is not a proof of who the caller is.",
+      "properties": {
+        "state": { "enum": ["observed", "given", "unknown"] },
+        "tool": { "type": ["string", "null"], "enum": ["claude", "codex", "vibe", null], "description": "null only for unknown." },
+        "session_id": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9._][A-Za-z0-9._-]{0,127}$", "description": "The session id of the originating tool; null only for unknown." },
+        "source": { "type": ["string", "null"], "enum": [null, "option", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"], "description": "The option or the name of the variable; null only for unknown." },
+        "host": { "type": ["string", "null"], "pattern": "^h1-[0-9a-f]{32}$", "description": "The first 32 hex digits of a SHA-256 over a fixed domain and the device id, or null when the device id could not be read." },
+        "host_label": { "type": ["string", "null"], "pattern": "^[ -~]{1,64}$", "description": "MODELQUORUM_HOST_LABEL, trimmed, 1 to 64 printable ASCII characters, otherwise null." }
+      }
+    },
+    "seat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tool", "role", "model_requested", "route", "state", "exit_code", "verdict", "run_id", "request_file", "ask_json_file", "ask_text_file", "answer_file"],
+      "properties": {
+        "id": { "type": "string" },
+        "tool": { "enum": ["claude", "codex", "vibe"] },
+        "role": { "enum": ["voting", "advisory"] },
+        "model_requested": { "type": ["string", "null"] },
+        "route": { "type": ["string", "null"], "description": "The route id the run of the seat chose, otherwise null." },
+        "state": { "enum": ["approved", "revise", "no_answer", "error", "skipped", "answered", "usage_error"] },
+        "exit_code": { "type": "integer" },
+        "verdict": { "enum": ["APPROVED", "REVISE", null] },
+        "run_id": { "type": ["string", "null"], "pattern": "^mq-[0-9]{8}T[0-9]{9}Z-[0-9a-f]{8}$" },
+        "request_file": { "type": ["string", "null"] },
+        "ask_json_file": { "type": ["string", "null"] },
+        "ask_text_file": { "type": ["string", "null"] },
+        "answer_file": { "type": ["string", "null"] }
+      }
+    },
+    "basket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "file", "location", "seats", "levels", "finding_ids"],
+      "properties": {
+        "kind": { "enum": ["single", "shared", "level_conflict"] },
+        "file": { "type": "string" },
+        "location": { "type": "string", "pattern": "^(line:[0-9]+(-[0-9]+)?|section:.*)$" },
+        "seats": { "type": "array", "items": { "type": "string" } },
+        "levels": { "type": "array", "items": { "enum": ["MUST", "SHOULD", "MAY"] } },
+        "finding_ids": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

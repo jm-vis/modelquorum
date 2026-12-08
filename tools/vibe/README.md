@@ -464,7 +464,7 @@ The command that is built (arguments are a list, nothing goes to stdin):
   action the hostile file asked for.
 
 A result of the evaluation, once the run record is mapped, also carries `observations`, the raw
-values `modelquorum ask` checks for its block `run` (README.md, "Output (format 6)"), read from the
+values `modelquorum ask` checks for its block `run` (README.md, "Output (format 7)"), read from the
 same run record (`observationsOf` in `proof.mjs`): `route_provider` from
 `config.models[config.active_model].provider` (measured 2026-11-28 with mistral-vibe 3.1.5; the
 synthetic example run records in `tests/fixtures/vibe` do not carry `config.models`) and `cached_input_tokens`
@@ -576,6 +576,37 @@ at most 20, the rest counted as `(and <k> more)`. Without a readable list the li
 reported no list of available models that could be read`. Only the message quoted above was
 measured; the other forms are assumptions. A message of another shape gives the generic reason as
 before, or the model line without a list.
+
+## Origin hook
+
+When a Mistral Vibe session is the caller of `modelquorum ask` or `modelquorum panel`, the hook
+`tools/vibe/hooks/pretool-origin.mjs` lets the result name that session (README.md, "Origin"):
+`origin.state` `given`, `tool` `vibe`, `source` `option`. Vibe hands its hooks the session id on
+stdin; the hook adds ` --origin vibe:<session id>` to the command and changes nothing else.
+
+It is a `pre_tool` hook for the shell tools `file_system.bash` and `process.start`. It extends one
+direct call only: the command, after trimming, starts with `modelquorum ask ` or `modelquorum
+panel ` (a comparison of the start of the text), holds none of the characters `;`, `&`, `|`, `<`,
+`>`, `#`, the backtick, `$`, `(`, `)`, `{`, `}` and no line break, does not end with `\`, holds an
+even number of `"` and of `'`, and has no argument `--origin` or `--origin-record` yet (compared as
+whole shell words with their quotes removed; `--origin` inside a value does not count). The session id must follow the
+id rule of `--origin` (1 to 128 characters A-Z, a-z, 0-9, `.`, `_` and `-`, not starting with `-`),
+so it needs no quotes. In every other case (a chain of commands, another command, an existing
+option, another id, an event that cannot be read) the hook prints nothing and the command runs as
+written. It never refuses a tool call, never sends text to the model and always ends with exit
+code 0. A command that starts the package in another way (for example through `node` and the path
+of the entry) is left as it is; pass `--origin` yourself there.
+
+Installation is a step you take in your own Vibe configuration, in `hooks.toml`:
+
+```toml
+[[hooks]]
+name = "modelquorum-origin"
+type = "pre_tool"
+command = "node \"<absolute path of this repository>/tools/vibe/hooks/pretool-origin.mjs\""
+match = "re:^(file_system\\.bash|process\\.start)$"
+timeout = 10
+```
 
 ## Tests
 

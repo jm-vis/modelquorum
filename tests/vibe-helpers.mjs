@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCallPath } from '../tools/vibe/call-path.mjs';
 import { guestStartCounter } from '../tools/vibe/run.mjs';
-import { validRequest } from './helpers.mjs';
+import { validRequest, withoutOriginVariables } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -215,7 +215,7 @@ export function makeStandIn() {
       write(files.stdout, output);
       if (record !== null) write(files.record, written);
       return {
-        ...process.env,
+        ...withoutOriginVariables(process.env),
         MQ_VIBE_MODE: mode,
         MQ_VIBE_STDOUT: files.stdout,
         MQ_VIBE_EXPORT: record === null ? '' : files.record,

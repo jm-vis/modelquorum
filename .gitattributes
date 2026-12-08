@@ -3,3 +3,17 @@
 *.png binary
 *.jpg binary
 .gitattributes text eol=lf
+.githooks/pre-commit text eol=lf
+.githooks/commit-msg text eol=lf
+.githooks/pre-push text eol=lf
+.gitleaks.toml text eol=lf
+.gitleaks-version text eol=lf
+scripts/gitleaks_gate.py text eol=lf
+scripts/gitleaks_findings.tmpl text eol=lf
+tests/test_gitleaks_gate.py text eol=lf
+tests/test_gitleaks_hooks.py text eol=lf
+.forgejo/workflows/secret-scan.yml text eol=lf
+.githooks/after-scan/* text eol=lf
+.githooks/after-scan.required text eol=lf
+.gitleaksignore text eol=lf
+.repo-kit.json text eol=lf

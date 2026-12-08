@@ -4,7 +4,7 @@
 
 Let your AI coding tools consult each other: one leads, others review. Read-only, with proof.
 
-Version 0.3.0 of ModelQuorum (package and command: `modelquorum`): the protocol contract and the
+Version 0.4.0 of ModelQuorum (package and command: `modelquorum`): the protocol contract and the
 building blocks for Claude Code, Codex and Mistral Vibe.
 
 ## Why ModelQuorum
@@ -268,6 +268,7 @@ time; `npm test` never runs the command against a tool.
 | `--fallback <name>` | call through the first fitting entry of this fallback list (see "Routes"); not with `--model` or `--route` |
 | `--routes <file>` | the routes file; without it the environment variable `MODELQUORUM_ROUTES_FILE`; only with `--route` or `--fallback` |
 | `--state <file>` | the record file of `versions` with the route records; without it `MODELQUORUM_STATE_FILE`; only with `--route` or `--fallback` |
+| `--origin <tool>:<id>` | the session that starts this call (see "Origin"): `claude`, `codex` or `vibe` and a session id of 1 to 128 characters A-Z, a-z, 0-9, `.`, `_` and `-`, not starting with `-` |
 
 A refused option form names the option and its reason and starts nothing (exit 2): an unknown
 option, a missing or empty value, an option given twice, a number that is not a positive whole
@@ -312,7 +313,7 @@ accepts that one setting with these two texts, at most once and never on a resum
 resumed thread gets no level, with or without the option (`tools/codex/README.md`, "Thinking
 level"). For `vibe` no level is passed without the option. The level is set per
 call; it is not in the proof record, and the run log holds the requested level only in
-`run.thinking_requested` (see "Output (format 6)"). For `codex` a level can also stand in
+`run.thinking_requested` (see "Output (format 7)"). For `codex` a level can also stand in
 `run.thinking_effective`, but only the observed one: the level the session file of the round names,
 never the requested one. When the Vibe block starts a fresh session for
 the call, its argument list carries `--thinking <level>` as written, directly after `--model <name>`.
@@ -353,13 +354,15 @@ sandbox, environment and the assignment of the answer to the call are those of `
 `--handoff` (`usage error: --handoff: not available for plain_question`, exit 2, nothing starts).
 `panel` takes no `plain_question` lineup.
 
-Output (format 6), one line per step and the result line last:
+Output (format 7), one line per step and the result line last:
 
     route: <id> - tool <tool>, model <model>, data class <data class>
                                             (only through a route; printed before the call)
     request: read - tool <tool>
-    run: started - id <run id>, format 6, rubric <rubric id>
+    run: started - id <run id>, format 7, rubric <rubric id>
                                             (rubric none for a plain_question request)
+    origin: <state> - <tool> <session id>, host <host>
+                                            (or: origin: unknown, host <host>; host none when not read)
     call: ok - guest process ended          (or: call: error - <reason>; resolve: skipped - <reason>)
     proof: seen - model <m>, version <v>, <n> ms, <i> tokens in, <o> out, session <s>
                                             (or: proof: missing - no proof record accepted for this call)
@@ -385,7 +388,8 @@ The line `run:` follows `request:` whenever the call of the building block is re
 SHA-256 of the UTF-8 bytes of the rubric; `none` for a `plain_question` request), not a guest start. The run id is
 `mq-<YYYYMMDDTHHMMSSmmmZ>-<8 hex digits>`: the UTC time `ask` reads from its clock directly before the
 call of the building block, and four random bytes (for example `mq-20261127T221503123Z-9f2c41ab`). A
-usage error (exit 2) comes before that call: it has no run id and no line `run:`.
+usage error (exit 2) comes before that call: it has no run id and no line `run:`. The line `origin:`
+follows `run:` (see "Origin").
 
 The fourteen lines `run <key>:` follow `proof:` (and `thinking:`, when it is printed), one per key of
 the block `run` in this order; `<value>` is `none` for every state but `observed`:
@@ -442,15 +446,15 @@ appear only with a verdict (`approved` or `revise`). Without a verdict, one `dis
 discarded line of the findings list the building block returned stands at the place of the findings
 part (for example for `no_answer` with the answer `OPEN: bad`); not for a `plain_question` request.
 With `--json` the output is one object with exactly the fields `state`, `exit_code`, `verdict`,
-`reason`, `proof`, `findings` (status, items, discarded lines, notes, open points) and `session_id`;
+`reason`, `proof`, `findings` (status, items, discarded lines, notes, open points), `session_id` and `origin`;
 `proof` is the record the building block returned (its fields of the protocol), `session_id` is the
-one of a proven record, otherwise `null`; with `--thinking` the field `thinking_requested` with the
+one of a proven record, otherwise `null`; `origin` follows (see "Origin"); with `--thinking` the field `thinking_requested` with the
 level follows; with `--answer` the field `answer_file` follows (`written`, `none` or `error`, see
 "Answer file"); through a route the field `route` follows (exactly `id`, `tool`, `model`,
 `data_class` of the route, see "Routes"); then `tool` (the tool of the request: `claude`, `codex` or
 `vibe`), `request_type` (the field `type` of the request when it is `review`, `plan_discussion`,
 `second_opinion` or `plain_question`, otherwise `null`), `abort_reason` (below), `format_version`
-(`6`), `rubric_id` (`null` for a `plain_question` request) and `run`. For a `plain_question` request
+(`7`), `rubric_id` (`null` for a `plain_question` request) and `run`. For a `plain_question` request
 `verdict` and `findings` are `null` in every state. `run` has `id` (the run id) and the
 fourteen keys of the table above, each `{"state": ..., "value": ...}` with `value` `null` for every
 state but `observed`; it is in the JSON object of a call that reaches the building block, also
@@ -497,6 +501,9 @@ Format 6 is format 5 with the request type `plain_question`: `request_type` can 
 `state` can be `answered` and `exit_code` 16; for a `plain_question` request `rubric_id`, `verdict` and
 `findings` are `null` (in the run log `rubric_id` and `findings` as well). For the three other request
 types, only the format number changes in the JSON output, run log and text output.
+Format 7 is format 6 with the field `origin` directly after `session_id` in the JSON object and in
+the run log, and the line `origin:` directly after `run:`; every other field and line of format 6
+stays as it was.
 The basic form of the JSON object (field names, types, enumerations, `null` where allowed) is
 [docs/ask-output.schema.json](docs/ask-output.schema.json) (JSON Schema 2020-12); the rules above
 stay binding.
@@ -507,9 +514,9 @@ Exit codes: 0 `approved`, 10 `revise`, 11 `no_answer`, 12 `error`, 13 `skipped`,
 Run log (`--log`): every call that reaches the building block appends exactly one JSON line with
 `time`, `tool`, `version`, `model`, `duration_ms`, `tokens` (`input_tokens`, `output_tokens`),
 `state`, `findings` (number per level), with `--answer` `answer_file` (as in the JSON output),
-`format_version` (`6`), `rubric_id` (`null` for a `plain_question` request), `run_id` (the run id), `run` (the block `run` of the JSON
+`format_version` (`7`), `rubric_id` (`null` for a `plain_question` request), `run_id` (the run id), `run` (the block `run` of the JSON
 output without `id`), then `request_type` (as in the JSON output), `session_id` (the session id of a
-proven record, otherwise `null`: the value of the JSON output), `reason` (the reason of the result,
+proven record, otherwise `null`: the value of the JSON output), `origin` (as in the JSON output), `reason` (the reason of the result,
 the same text as `reason` of the JSON output and of the result line) and `abort_reason` (as in the
 JSON output, the one field that takes a value from a record that is not proven; an abort code is
 reported, not proven; `observed` with `null` presupposes a proven record), and through a route
@@ -519,7 +526,9 @@ after the call. Without a proven record, `version`, `model`, `duration_ms`, `tok
 `session_id` are `null`, regardless of the verdict line; `answer_file` is
 always one of its three states, also without a proven record (for example `none` for `skipped`); `findings` counts the findings list the building block
 returned and is `null` without one; `run` follows the states above. No request text, no answer, no
-environment value. The basic form of one line is
+environment value, with two exceptions, both in `origin`: the session id read from
+`CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`, and the display name of `MODELQUORUM_HOST_LABEL`.
+Lines written in an earlier format stay as they are; a new line is appended in format 7. The basic form of one line is
 [docs/run-log.schema.json](docs/run-log.schema.json) (JSON Schema 2020-12); the rules above stay
 binding. When the file does not end
 with a line ending (an append cut short), the entry starts with one, so the half line stays a line of
@@ -572,13 +581,48 @@ is no answer file; nothing is removed or retried. The exit code stays the one of
 `answer_file` in the JSON object and in the run log is `written`, `none` or `error`, never the
 answer; the whole answer text is never printed and never written to the run log (the texts of
 findings and open points read from it appear on stdout and in the JSON object as described in
-"Output (format 6)", not in the run log). Without `--answer` there
+"Output (format 7)", not in the run log). Without `--answer` there
 is no line `answer:` and no field `answer_file`.
+
+Origin: every result of `ask` and `panel` names the session that started the call, so a review round
+can be traced back to the working session that asked for it. The field `origin` is
+`{"state", "tool", "session_id", "source", "host", "host_label"}` and is determined in a fixed order:
+
+1. `--origin <tool>:<id>`: `state` `given`, `source` `option`.
+2. Otherwise the first variable of this list that is set and not empty: `CLAUDE_CODE_SESSION_ID`
+   (tool `claude`), then `CODEX_THREAD_ID` (tool `codex`): `state` `observed`, `source` the name of
+   the variable. When both are set (for example Codex started from Claude Code), the first one counts.
+   A value that breaks the id rule of `--origin` gives `unknown`, and the next variable is not read.
+3. Otherwise `state` `unknown`, with `tool`, `session_id` and `source` `null`.
+
+`session_id` of the JSON object and the run log stays the session of the guest; `origin.session_id`
+is the session of the caller. Mistral Vibe gives its shell commands no session id; a Vibe session
+names itself through the hook `tools/vibe/hooks/pretool-origin.mjs` (`tools/vibe/README.md`, "Origin
+hook"), which adds `--origin vibe:<session id>`.
+
+`host` names the computer without revealing it: `h1-` and the first 32 hex digits of the SHA-256 of
+`modelquorum-host-v1`, a line feed, and the device id of the operating system (trimmed, lower case).
+The device id is the value `MachineGuid` of `HKLM\SOFTWARE\Microsoft\Cryptography` on Windows (read
+with `reg.exe query` by its full path, without a shell), `/etc/machine-id` on Linux (otherwise
+`/var/lib/dbus/machine-id`) and `IOPlatformUUID` of `ioreg -rd1 -c IOPlatformExpertDevice` on macOS.
+It is read once per `ask` and once per whole `panel`, and only the derived value is printed or
+written; when it cannot be read, `host` is `null` and the text line says `host none`.
+`host_label` is a display name from `MODELQUORUM_HOST_LABEL`: trimmed, 1 to 64 printable ASCII
+characters (spaces allowed), otherwise `null`. The origin never reaches the text for the guest.
+
+A call handed off from Codex to Mistral Vibe (see "Mistral Vibe as guest from Codex (Windows)")
+keeps the origin of the Codex session: `state`, `tool`, `session_id` and `host_label` as recorded
+in the envelope, `source` with the prefix `handoff:` (`handoff:CODEX_THREAD_ID`,
+`handoff:CLAUDE_CODE_SESSION_ID` or `handoff:option`; `null` stays `null`), and the `host` of the
+computer that runs the guest.
+
+`origin` records the call path the caller took; it is a trace, not a proof of identity. A caller on
+the same computer can set `--origin` or a variable as freely as it can write the run log itself.
 
 ## `modelquorum panel`
 
 ```
-modelquorum panel --request <file> --root <folder> --out <folder> --log <file> --round <n> [--json] [--routes <file>] [--state <file>]
+modelquorum panel --request <file> --root <folder> --out <folder> --log <file> --round <n> [--json] [--routes <file>] [--state <file>] [--origin <tool>:<id>]
 ```
 
 One host sends the same review to one, two or three reviewer seats, freely combined from Claude
@@ -599,6 +643,7 @@ seat is a complete path.
 | `--round <n>` | the round number, 1 to 99 in decimal digits without sign and without leading zero |
 | `--json` | one JSON object on stdout instead of the text lines |
 | `--routes <file>`, `--state <file>` | the routes file and the record file for the seats through a route (environment variables `MODELQUORUM_ROUTES_FILE`, `MODELQUORUM_STATE_FILE`; see "Routes"); refused without such a seat |
+| `--origin <tool>:<id>` | the session that starts the panel, as for `ask` (see "Origin") |
 
 There is no `--session` and no `--model` on the command level. `--request`, `--out` and `--log`
 must each lie outside `--root`, `--log` must not lie in `--out` and must not be the file of
@@ -657,10 +702,11 @@ overlapping line ranges or the same section; connected groups). Each group is `s
 seat), `shared` (two or more seats, one level) or `level_conflict` (two or more seats, two or more
 levels). The text of a finding is never compared or shown. The baskets change no verdict.
 
-Output (format 2), one line per step, `result:` last:
+Output (format 3), one line per step, `result:` last:
 
 ```
-panel: started - id <panel id>, round <n>, mode <mode>, seats <k>, format 2
+panel: started - id <panel id>, round <n>, mode <mode>, seats <k>, format 3
+origin: <state> - <tool> <session id>, host <host>   (or: origin: unknown, host <host>)
 seat <seat id> route: <id> - tool <tool>, model <model>, data class <data class>
                          (a seat through a route, before its call; with --json on stderr)
 seat <seat id>: <state> (<exit code>) - tool <tool>, role <role>, run <run id>[, route <id>]
@@ -669,14 +715,21 @@ result: <state> (<exit code>) - <reason>
 ```
 
 `run none` for a seat that did not reach its building block. The panel id is
-`mqp-<YYYYMMDDTHHMMSSmmmZ>-<8 hex digits>`. With `--json`: `format_version` (2), `panel` (`id`,
-`round`, `mode`), `seats` (per seat `id`, `tool`, `role`, `model_requested` (the model of the route
+`mqp-<YYYYMMDDTHHMMSSmmmZ>-<8 hex digits>`. With `--json`: `format_version` (3), `panel` (`id`,
+`round`, `mode`), `origin` (see "Origin"), `seats` (per seat `id`, `tool`, `role`, `model_requested` (the model of the route
 for a seat through a route), `route` (the id of the route the run of the seat chose, or `null`; the
 run reads the two control files again, so with `sequential` a record changed meanwhile can change
 the choice of a fallback list), `state`, `exit_code`,
 `verdict`, `run_id`, `request_file`, `ask_json_file`, `ask_text_file`, `answer_file`; `null` for what
 did not come into being), `baskets` (`kind`, `file`, `location`, `seats`, `levels`, `finding_ids`),
-`state`, `exit_code`, `reason`.
+`state`, `exit_code`, `reason`. The basic form of the object is
+[docs/panel-output.schema.json](docs/panel-output.schema.json) (JSON Schema 2020-12).
+
+The panel determines its origin once, after creating `--out` and before the first seat starts, and
+hands it to every seat unchanged, `host` included. For each seat that reaches a run, the ask
+outputs and any run-log entry include the panel origin. If ask refuses the seat before its run,
+panel attempts to write the usage error to the seat's ask text file. Format 3 is format 2 with the field `origin` after `panel` and the line `origin:` after
+`panel: started`.
 
 Exit codes: 0 `approved`, 10 `revise`, 14 `escalate`, 15 `not_conducted`, 2 usage error. The exit
 codes 11, 12 and 13 stay values of single seats.
@@ -1228,11 +1281,12 @@ to Codex.
 
 1. The Codex session calls, in its working folder:
 
-       node <repository>/scripts/modelquorum.mjs ask --request <file> --root <folder> [--model <name>] [--thinking <level>] [--max-turns <n>] [--timeout-ms <n>] --handoff
+       node <repository>/scripts/modelquorum.mjs ask --request <file> --root <folder> [--model <name>] [--thinking <level>] [--max-turns <n>] [--timeout-ms <n>] [--origin <tool>:<id>] --handoff
 
    `ask` makes every check of the Vibe block as before a start (request, paths, links, root,
    project configuration, model, thinking level, turn limit), writes one envelope and starts
-   nothing. The envelope always names the model of the call: the option, or without it the default
+   nothing. The envelope (format 2) also records the origin of the Codex session (see "Origin"),
+   without `host`: the computer is named by the `ask` that runs on the host. The envelope always names the model of the call: the option, or without it the default
    model of Vibe (`zai-glm-5-3-flash`). It prints exactly one line, `handoff: .modelquorum-handoff/handoff-<24 hex digits>/envelope.json`,
    and ends with 0. Rules of `--handoff`: Windows only; request tool `vibe` only; not together with
    `--session`, `--json`, `--answer` or `--log`; `--timeout-ms` at most 540000, which is also the
@@ -1245,7 +1299,10 @@ to Codex.
    checks it again (closed field list, the request with the strict reader for tool `vibe`, root,
    model, thinking level, limits), and runs exactly one fixed command on the host, without a shell:
    `modelquorum ask --request ... --root ... --answer ... --json --model ...` with the values of
-   the envelope. For events up to 1 MiB, a shell command without `--handoff` in its command text is
+   the envelope. A valid format 2 origin is passed through `--origin-record`. Its source gains the
+   `handoff:` prefix if present and stays `null` otherwise. In formats 1 and 2, an absent origin
+   uses normal origin detection in the hook process. Format 1 with an `origin` field is refused.
+   For events up to 1 MiB, a shell command without `--handoff` in its command text is
    ignored. Larger events return a size warning without starting a review.
 3. Codex gets back, as context, only fields the hook formats itself: state, verdict, exit code,
    whether the proof record was accepted, the number of findings per level, the path

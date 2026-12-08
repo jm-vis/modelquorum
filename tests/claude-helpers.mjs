@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCallPath } from '../tools/claude/call-path.mjs';
 import { guestStartCounter, readVersion as realReadVersion, versionStartCounter } from '../tools/claude/run.mjs';
+import { withoutOriginVariables } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -82,7 +83,7 @@ export function makeStandIn() {
         fs.writeFileSync(files.output, typeof output === 'string' ? output : JSON.stringify(output));
       }
       return {
-        ...process.env,
+        ...withoutOriginVariables(process.env),
         MQ_STAND_IN_MODE: mode,
         MQ_STAND_IN_OUTPUT: output === undefined ? '' : files.output,
         MQ_STAND_IN_EXIT: String(exit),

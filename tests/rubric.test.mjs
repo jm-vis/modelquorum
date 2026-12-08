@@ -48,11 +48,11 @@ test('rubric: each section with a final line feed has the SHA-256 of its source 
   assert.equal(sha256(`${REVIEW_FORM}\n`), '84a07ce4a2d0205fc3db926fd56cb26e79a19c784ba91345dbfec8cf983f866e');
 });
 
-test('rubric: the rubric id is sha256: and the 64 lower-case hexadecimal digits of SHA-256 over the UTF-8 bytes of the block; the format version is 6', () => {
+test('rubric: the rubric id is sha256: and the 64 lower-case hexadecimal digits of SHA-256 over the UTF-8 bytes of the block; the format version is 7', () => {
   assert.equal(RUBRIC_ID, `sha256:${sha256(REVIEW_RUBRIC)}`);
   assert.equal(RUBRIC_ID, 'sha256:65797bab661f587913c1a5618d4644ce98044fb39d633eafb9192b09b5e1517b');
   assert.ok(/^sha256:[0-9a-f]{64}$/.test(RUBRIC_ID));
-  assert.equal(FORMAT_VERSION, 6);
+  assert.equal(FORMAT_VERSION, 7);
 });
 
 test('rubric: the form section holds the precedence sentence once and names the three line kinds and both verdict lines', () => {

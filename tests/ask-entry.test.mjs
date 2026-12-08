@@ -28,7 +28,7 @@ import { derive, loadRecording, makeStandIn as makeClaudeStandIn, STAND_IN_PATH 
 import { deriveEvents as deriveCodexEvents, loadEvents as loadCodexEvents, loadRollout as loadCodexRollout, makeRig as makeCodexRig, standInCallPath as codexStandInPath, toLines } from './codex-helpers.mjs';
 import { readSessionLines } from '../tools/codex/session.mjs';
 import { deriveExport, makeStandIn as makeVibeStandIn, RECORDING_SESSION_ID, standInCallPath as vibeStandInPath, TEST_MODEL, valueAfter } from './vibe-helpers.mjs';
-import { assertSameList, assertSameValue, listDifference, makeWorkspace, tryLink, validRequest } from './helpers.mjs';
+import { assertSameList, assertSameValue, listDifference, makeWorkspace, tryLink, UNKNOWN_ORIGIN, UNKNOWN_ORIGIN_LINE, validRequest } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ENTRY = path.join(here, 'ask-stand-in-entry.mjs');
@@ -60,8 +60,10 @@ const RUN_LINE_3 = `run: started - id ${RUN_ID}, format 3, rubric ${RUBRIC_TEXT_
 const RUN_LINE_4 = `run: started - id ${RUN_ID}, format 4, rubric ${RUBRIC_TEXT_ID}`;
 /** The line `run:` of format 5: history, the line of format 4 with the number 5. */
 const RUN_LINE_5 = `run: started - id ${RUN_ID}, format 5, rubric ${RUBRIC_TEXT_ID}`;
-/** The line `run:` of format 6, the current one: the line of format 5 with the new number. */
-const RUN_LINE = `run: started - id ${RUN_ID}, format 6, rubric ${RUBRIC_TEXT_ID}`;
+/** The line `run:` of format 6: history, the line of format 5 with the number 6. */
+const RUN_LINE_6 = `run: started - id ${RUN_ID}, format 6, rubric ${RUBRIC_TEXT_ID}`;
+/** The line `run:` of format 7, the current one: the line of format 6 with the new number. */
+const RUN_LINE = `run: started - id ${RUN_ID}, format 7, rubric ${RUBRIC_TEXT_ID}`;
 
 /**
  * The fourteen lines of the block `run` for the given values, written out key by key in their
@@ -572,7 +574,8 @@ test('ask output: --json prints one object with exactly the specified fields', (
     assert.equal(r.exit, RESULT_STATES.revise);
     assert.equal(r.lines.length, 1);
     const value = JSON.parse(r.lines[0]);
-    assert.deepEqual(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run']);
+    assert.deepEqual(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'origin', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run']);
+    assert.deepEqual(value.origin, UNKNOWN_ORIGIN);
     assert.equal(value.state, 'revise');
     assert.equal(value.exit_code, 10);
     assert.equal(value.verdict, 'REVISE');
@@ -610,8 +613,9 @@ test('ask log: a run with a complete proof record appends one line with exactly 
     assert.equal(lines.length, 2, 'one line and its line ending');
     assert.equal(lines[1], '');
     const entry = JSON.parse(lines[0]);
-    assert.deepEqual(Object.keys(entry), ['time', 'tool', 'version', 'model', 'duration_ms', 'tokens', 'state', 'findings', 'format_version', 'rubric_id', 'run_id', 'run', 'request_type', 'session_id', 'reason', 'abort_reason']);
-    assert.equal(entry.format_version, 6);
+    assert.deepEqual(Object.keys(entry), ['time', 'tool', 'version', 'model', 'duration_ms', 'tokens', 'state', 'findings', 'format_version', 'rubric_id', 'run_id', 'run', 'request_type', 'session_id', 'origin', 'reason', 'abort_reason']);
+    assert.equal(entry.format_version, 7);
+    assert.deepEqual(entry.origin, UNKNOWN_ORIGIN);
     assert.equal(entry.run_id, RUN_ID);
     assert.equal(entry.rubric_id, RUBRIC_TEXT_ID);
     assert.equal(entry.tool, 'claude');
@@ -1695,7 +1699,7 @@ test('format 5: without a route the text lines of format 5 are those of format 4
  * The output of format 6 of the same call (a review request): the output of format 5 byte for byte,
  * apart from the number of the format in the line `run:` and in `format_version`.
  */
-const FORMAT6_TEXT = Object.freeze(FORMAT5_TEXT.map((line) => (line === RUN_LINE_5 ? RUN_LINE : line)));
+const FORMAT6_TEXT = Object.freeze(FORMAT5_TEXT.map((line) => (line === RUN_LINE_5 ? RUN_LINE_6 : line)));
 const FORMAT6_JSON = FORMAT5_JSON.replace('"format_version":5,', '"format_version":6,');
 
 test('format 6: for a review request the output of format 6 is the output of format 5 with the number 6 in the line run: and in format_version, nothing else', () => {
@@ -1703,7 +1707,26 @@ test('format 6: for a review request the output of format 6 is the output of for
   assert.notEqual(FORMAT6_JSON, FORMAT5_JSON);
   assert.equal(FORMAT6_TEXT.length, FORMAT5_TEXT.length);
   assert.equal(FORMAT6_TEXT.filter((line, i) => line !== FORMAT5_TEXT[i]).length, 1, 'exactly one line differs: run:');
-  assert.equal(askModule.FORMAT_VERSION, 6);
+});
+
+/**
+ * The output of format 7 of the same call without an origin in the environment: the text lines of
+ * format 6 with the number 7 in the line `run:` and the line `origin:` directly after it; the JSON
+ * object of format 6 byte for byte with the field `origin` directly after `session_id` and the number 7.
+ */
+const FORMAT7_ORIGIN = `"origin":${JSON.stringify(UNKNOWN_ORIGIN)},`;
+const FORMAT7_TEXT = Object.freeze(FORMAT6_TEXT.flatMap((line) => (line === RUN_LINE_6 ? [RUN_LINE, UNKNOWN_ORIGIN_LINE] : [line])));
+const FORMAT7_JSON = FORMAT6_JSON
+  .replace('"session_id":"00000000-0000-4000-8000-000000000001","tool"', `"session_id":"00000000-0000-4000-8000-000000000001",${FORMAT7_ORIGIN}"tool"`)
+  .replace('"format_version":6,', '"format_version":7,');
+
+test('format 7: without an origin in the environment the output of format 7 is the output of format 6 with the number 7, the line origin: after the line run: and the field origin after session_id, nothing else', () => {
+  assert.equal(FORMAT6_JSON.split('"format_version":6,').length, 2, 'format_version occurs once in format 6');
+  assert.equal(FORMAT7_JSON.split(FORMAT7_ORIGIN).length, 2, 'the field origin occurs once in format 7');
+  assert.equal(FORMAT7_JSON.replace(FORMAT7_ORIGIN, '').replace('"format_version":7,', '"format_version":6,'), FORMAT6_JSON);
+  assert.equal(FORMAT7_TEXT.length, FORMAT6_TEXT.length + 1);
+  assertSameList(FORMAT7_TEXT.filter((line) => line !== UNKNOWN_ORIGIN_LINE).map((line) => (line === RUN_LINE ? RUN_LINE_6 : line)), FORMAT6_TEXT, 'the lines of format 6, in their order');
+  assert.equal(askModule.FORMAT_VERSION, 7);
 });
 
 test('ask thinking: without --thinking the lines, the --json object and the arguments of the call are those recorded before the option', () =>
@@ -1712,13 +1735,13 @@ test('ask thinking: without --thinking the lines, the --json object and the argu
     const c = counted(paths);
     const text = await ask(['--request', req, '--root', ws.root, '--model', TEST_MODEL], { callPaths: c.callPaths, env });
     assert.equal(text.exit, RESULT_STATES.approved);
-    assertSameList(text.lines, FORMAT6_TEXT, 'text lines without --thinking');
+    assertSameList(text.lines, FORMAT7_TEXT, 'text lines without --thinking');
     assert.equal(Object.hasOwn(c.seen.vibe, 'thinking'), false, 'the call gets no thinking option');
     const argv = standIn.readLog().argv;
     assertSameList(argv.slice(argv.indexOf('--model')), ['--model', TEST_MODEL, '--max-turns', String(DEFAULT_MAX_TURNS)], 'arguments from --model on, without --thinking');
     const json = await ask(['--request', req, '--root', ws.root, '--model', TEST_MODEL, '--json'], { callPaths: counted(paths).callPaths, env });
     assert.equal(json.exit, RESULT_STATES.approved);
-    assertSameList(json.lines, [FORMAT6_JSON], 'json lines without --thinking');
+    assertSameList(json.lines, [FORMAT7_JSON], 'json lines without --thinking');
   }));
 
 test('ask thinking: each documented level, two further words and a word of 32 characters reach the Vibe stand-in as written directly after --model, and the line `thinking: requested - <level>` follows the proof line', () =>
@@ -1736,7 +1759,7 @@ test('ask thinking: each documented level, two further words and a word of 32 ch
       assertSameList(argv.slice(argv.indexOf('--model')), ['--model', TEST_MODEL, '--thinking', level, '--max-turns', String(DEFAULT_MAX_TURNS)], `arguments from --model on, level ${level}`);
       // the lines of format 3 with the one line directly after the proof line, before the run lines
       // (whose line thinking_requested names the level)
-      assertSameList(r.lines, [...FORMAT6_TEXT.slice(0, 4), `thinking: requested - ${level}`, ...vibeRunLines(level), ...FORMAT6_TEXT.slice(18)], `text lines, level ${level}`);
+      assertSameList(r.lines, [...FORMAT7_TEXT.slice(0, 5), `thinking: requested - ${level}`, ...vibeRunLines(level), ...FORMAT7_TEXT.slice(19)], `text lines, level ${level}`);
     }
   }));
 
@@ -1746,11 +1769,11 @@ test('ask thinking: --json carries the field thinking_requested with the level a
     assert.equal(r.exit, RESULT_STATES.approved);
     assert.equal(r.lines.length, 1);
     const value = JSON.parse(r.lines[0]);
-    assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'thinking_requested', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'], 'json fields');
+    assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'origin', 'thinking_requested', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'], 'json fields');
     assert.ok(value.thinking_requested === 'medium', 'json field thinking_requested');
     assertSameValue(value.run.thinking_requested, { state: 'observed', value: 'medium' }, 'run.thinking_requested');
     const { thinking_requested: _level, ...rest } = value;
-    const expected = JSON.parse(FORMAT6_JSON);
+    const expected = JSON.parse(FORMAT7_JSON);
     expected.run.thinking_requested = { state: 'observed', value: 'medium' };
     assertSameValue(rest, expected, 'the other fields are those of format 3 without the option');
     assert.ok(!JSON.stringify(value.proof).includes('medium'), 'the level is not in the proof record');
@@ -1767,7 +1790,7 @@ test('ask thinking: the line after a proof record that is missing, and the run l
     const r = await ask(['--request', req, '--root', ws.root, '--model', TEST_MODEL, '--thinking', 'off', '--log', skippedLog], { callPaths, env, now });
     assert.equal(r.exit, RESULT_STATES.skipped);
     const runId = 'mq-20260102T030405000Z-9f2c41ab';
-    assertSameList(r.lines, ['request: read - tool vibe', `run: started - id ${runId}, format 6, rubric ${RUBRIC_TEXT_ID}`, 'resolve: skipped - stand-in skipped', PROOF_MISSING, 'thinking: requested - off', ...vibeSkippedRunLines('off', time), 'log: written - one entry', 'result: skipped (13) - stand-in skipped'], 'text lines of the skipped call');
+    assertSameList(r.lines, ['request: read - tool vibe', `run: started - id ${runId}, format 7, rubric ${RUBRIC_TEXT_ID}`, UNKNOWN_ORIGIN_LINE, 'resolve: skipped - stand-in skipped', PROOF_MISSING, 'thinking: requested - off', ...vibeSkippedRunLines('off', time), 'log: written - one entry', 'result: skipped (13) - stand-in skipped'], 'text lines of the skipped call');
     const observed = (value) => ({ state: 'observed', value });
     const none = (state) => ({ state, value: null });
     const run = {
@@ -1776,7 +1799,7 @@ test('ask thinking: the line after a proof record that is missing, and the run l
       thinking_requested: observed('off'), thinking_effective: none('not_supported'), input_tokens: none('not_observed'), output_tokens: none('not_observed'),
       cached_input_tokens: none('not_observed'), cache_creation_input_tokens: none('not_supported'),
     };
-    assertSameValue(logEntries(skippedLog), [{ time, tool: 'vibe', version: null, model: null, duration_ms: null, tokens: null, state: 'skipped', findings: null, format_version: 6, rubric_id: RUBRIC_TEXT_ID, run_id: runId, run, request_type: 'review', session_id: null, reason: 'stand-in skipped', abort_reason: none('not_observed') }], 'run log of the skipped call');
+    assertSameValue(logEntries(skippedLog), [{ time, tool: 'vibe', version: null, model: null, duration_ms: null, tokens: null, state: 'skipped', findings: null, format_version: 7, rubric_id: RUBRIC_TEXT_ID, run_id: runId, run, request_type: 'review', session_id: null, origin: UNKNOWN_ORIGIN, reason: 'stand-in skipped', abort_reason: none('not_observed') }], 'run log of the skipped call');
     // a proven call at the stand-in: exactly one entry, equal to the entry of the same call without --thinking
     const withLevel = files.file('with-level.jsonl');
     const without = files.file('without-level.jsonl');
@@ -1804,7 +1827,7 @@ test('ask thinking: with Vibe not found (skipped) the line and the field still n
     const c = counted({ vibe });
     const text = await ask(args, { callPaths: c.callPaths, env });
     assert.equal(text.exit, RESULT_STATES.skipped);
-    assertSameList(text.lines, ['request: read - tool vibe', RUN_LINE, 'resolve: skipped - vibe not found on the search path', PROOF_MISSING, 'thinking: requested - low', ...vibeSkippedRunLines('low', FIXED_NOW_TEXT), 'result: skipped (13) - vibe not found on the search path'], 'text lines, Vibe not found');
+    assertSameList(text.lines, ['request: read - tool vibe', RUN_LINE, UNKNOWN_ORIGIN_LINE, 'resolve: skipped - vibe not found on the search path', PROOF_MISSING, 'thinking: requested - low', ...vibeSkippedRunLines('low', FIXED_NOW_TEXT), 'result: skipped (13) - vibe not found on the search path'], 'text lines, Vibe not found');
     assertSameList(text.errors, [], 'stderr in text mode, Vibe not found');
     const json = await ask([...args, '--json'], { callPaths: c.callPaths, env });
     assert.equal(json.exit, RESULT_STATES.skipped);
@@ -1812,7 +1835,7 @@ test('ask thinking: with Vibe not found (skipped) the line and the field still n
     const value = JSON.parse(json.lines[0]);
     assert.ok(value.state === 'skipped', 'json field state');
     assert.ok(value.reason === 'vibe not found on the search path', 'json field reason');
-    assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'thinking_requested', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'], 'json fields, Vibe not found');
+    assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'origin', 'thinking_requested', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'], 'json fields, Vibe not found');
     assert.ok(value.thinking_requested === 'low', 'json field thinking_requested');
     assertSameValue(value.run.thinking_requested, { state: 'observed', value: 'low' }, 'run.thinking_requested, Vibe not found');
     assertSameList(json.errors, [], 'stderr with --json, Vibe not found');
@@ -2031,6 +2054,7 @@ test('ask output: with OPEN and CLASS lines the text lines are in their fixed or
     assertSameList(r.lines, [
       'request: read - tool claude',
       RUN_LINE,
+      UNKNOWN_ORIGIN_LINE,
       'call: ok - guest process ended',
       FMT_PROOF_LINE,
       ...CLAUDE_RUN_LINES,
@@ -2056,8 +2080,8 @@ test('ask output: with OPEN and CLASS lines --json carries class on every item, 
     assert.equal(r.exit, RESULT_STATES.revise);
     assert.equal(r.lines.length, 1);
     const value = JSON.parse(r.lines[0]);
-    assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'], 'json fields');
-    assert.ok(value.format_version === 6 && value.rubric_id === RUBRIC_TEXT_ID, 'format version and rubric id');
+    assertSameList(Object.keys(value), ['state', 'exit_code', 'verdict', 'reason', 'proof', 'findings', 'session_id', 'origin', 'tool', 'request_type', 'abort_reason', 'format_version', 'rubric_id', 'run'], 'json fields');
+    assert.ok(value.format_version === 7 && value.rubric_id === RUBRIC_TEXT_ID, 'format version and rubric id');
     assertSameValue(value.findings, {
       status: 'ok',
       items: [
@@ -2078,6 +2102,7 @@ test('ask output: without OPEN and CLASS lines the finding lines are those of to
     assertSameList(text.lines, [
       'request: read - tool claude',
       RUN_LINE,
+      UNKNOWN_ORIGIN_LINE,
       'call: ok - guest process ended',
       FMT_PROOF_LINE,
       ...CLAUDE_RUN_LINES,
@@ -2096,8 +2121,8 @@ test('ask output: APPROVED with a MUST finding stays approved (0) and carries th
   withClaude(async ({ ws, files, env, paths }) => {
     const r = await ask(['--request', files.request(claudeRequest()), '--root', ws.root], { callPaths: counted(paths).callPaths, env });
     assert.equal(r.exit, RESULT_STATES.approved);
-    assertSameList(r.lines.slice(4, 4 + CLAUDE_RUN_LINES.length), CLAUDE_RUN_LINES, 'the run lines after the proof line');
-    assertSameList(r.lines.slice(4 + CLAUDE_RUN_LINES.length), [
+    assertSameList(r.lines.slice(5, 5 + CLAUDE_RUN_LINES.length), CLAUDE_RUN_LINES, 'the run lines after the proof line');
+    assertSameList(r.lines.slice(5 + CLAUDE_RUN_LINES.length), [
       'findings: 1 - MUST 1, SHOULD 0, MAY 0',
       'finding: a1 | MUST | README.md | line:12 | wrong exit code',
       'findings notes: 1 - approved_with_must',
@@ -2112,6 +2137,7 @@ test('ask output: without a verdict (no_answer) a discarded line is printed as d
     assertSameList(r.lines, [
       'request: read - tool claude',
       RUN_LINE,
+      UNKNOWN_ORIGIN_LINE,
       'call: ok - guest process ended',
       FMT_PROOF_LINE,
       ...CLAUDE_RUN_LINES,
@@ -2131,8 +2157,8 @@ test('ask log: the run log entry carries format_version and rubric_id after the 
       assert.equal(r.exit, RESULT_STATES.approved, `json ${json}`);
       const entries = logEntries(log);
       assert.equal(entries.length, 1);
-      assertSameList(Object.keys(entries[0]), ['time', 'tool', 'version', 'model', 'duration_ms', 'tokens', 'state', 'findings', 'format_version', 'rubric_id', 'run_id', 'run', 'request_type', 'session_id', 'reason', 'abort_reason'], `log fields, json ${json}`);
-      assert.ok(entries[0].format_version === 6 && entries[0].rubric_id === RUBRIC_TEXT_ID, `format version and rubric id, json ${json}`);
+      assertSameList(Object.keys(entries[0]), ['time', 'tool', 'version', 'model', 'duration_ms', 'tokens', 'state', 'findings', 'format_version', 'rubric_id', 'run_id', 'run', 'request_type', 'session_id', 'origin', 'reason', 'abort_reason'], `log fields, json ${json}`);
+      assert.ok(entries[0].format_version === 7 &&entries[0].rubric_id === RUBRIC_TEXT_ID, `format version and rubric id, json ${json}`);
     }
   }));
 
@@ -2211,7 +2237,7 @@ test('run id: with an injected clock and random source the id is mq-, the UTC ti
     const req = files.request(claudeRequest());
     const text = await ask(['--request', req, '--root', ws.root, '--log', log], { callPaths: counted(paths).callPaths, env, now: clock.now, randomBytes: random.randomBytes });
     assert.equal(text.exit, RESULT_STATES.approved);
-    assertSameList(text.lines.slice(0, 2), ['request: read - tool claude', `run: started - id ${id}, format 6, rubric ${RUBRIC_TEXT_ID}`], 'the line run: directly after request:');
+    assertSameList(text.lines.slice(0, 2), ['request: read - tool claude', `run: started - id ${id}, format 7, rubric ${RUBRIC_TEXT_ID}`], 'the line run: directly after request:');
     assertSameList(random.sizes, [4], 'one call of the random source, for four bytes');
     assert.equal(clock.reads, 3, 'two readings around the call, one for the time of the log');
     const [entry] = logEntries(log);
@@ -2246,7 +2272,7 @@ test('run id: a usage error of the option forms, of --log, of the request file a
   withClaude(async ({ ws, files, env, paths }) => {
     const req = files.request(claudeRequest());
     // the first line of a usage error, written out here and not taken from scripts/ask.mjs
-    const USAGE_LINE = 'usage: modelquorum ask --request <file> --root <folder> [--model <name>] [--thinking <level>] [--session <id>] [--timeout-ms <n>] [--max-turns <n>] [--json] [--log <file>] [--answer <file>] [--handoff] [--route <id> | --fallback <name>] [--routes <file>] [--state <file>]';
+    const USAGE_LINE = 'usage: modelquorum ask --request <file> --root <folder> [--model <name>] [--thinking <level>] [--session <id>] [--timeout-ms <n>] [--max-turns <n>] [--json] [--log <file>] [--answer <file>] [--handoff] [--route <id> | --fallback <name>] [--routes <file>] [--state <file>] [--origin <tool>:<id>]';
     const cases = [
       ['option form', ['--request', req, '--root', ws.root, '--max-turns', '0'], 'usage error: --max-turns: must be a positive whole number'],
       ['--log inside the root', ['--request', req, '--root', ws.root, '--log', path.join(ws.root, 'runs.jsonl')], 'usage error: --log: must lie outside the workspace root'],
@@ -2584,7 +2610,8 @@ test('order: after proof: first the line thinking: (Vibe with --thinking), then 
 test('format 3: the finding: and proof: lines of a Claude review are those of format 2 byte for byte; only the line run: and the run lines differ', () =>
   withClaude(async ({ ws, files, env, paths }) => {
     const r = await ask(['--request', files.request(claudeRequest()), '--root', ws.root], { callPaths: counted(paths).callPaths, env });
-    const back = withoutRunValues(r.lines).map((line) => (line === RUN_LINE ? RUN_LINE_2 : line));
+    // the line origin: is new in format 7 and not part of format 2
+    const back = withoutRunValues(r.lines).filter((line) => line !== UNKNOWN_ORIGIN_LINE).map((line) => (line === RUN_LINE ? RUN_LINE_2 : line));
     assertSameList(back, [
       'request: read - tool claude',
       RUN_LINE_2,

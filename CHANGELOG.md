@@ -6,6 +6,35 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
+### Added
+
+- Every result of `ask` and `panel` now names the session that started it, in the new field
+  `origin`: `state` (`observed`, `given` or `unknown`), `tool`, `session_id`, `source`, `host` and
+  `host_label`. A Claude Code or Codex session is recognised from `CLAUDE_CODE_SESSION_ID` or
+  `CODEX_THREAD_ID`; any caller can name itself with the new option `--origin <tool>:<id>`. So a
+  review round can be traced back to the working session that asked for it.
+- `host` names the computer by a one-way value of the device id of the operating system
+  (`h1-` and 32 hex digits); `host_label` is an optional display name from
+  `MODELQUORUM_HOST_LABEL`.
+- `panel` determines the origin once and hands it to every seat. For each seat that reaches a run,
+  the ask outputs and any run-log entry include the panel origin. If ask refuses the seat before
+  its run, panel attempts to write the usage error to the seat's ask text file.
+- A Vibe hook, `tools/vibe/hooks/pretool-origin.mjs`, lets a Mistral Vibe session name itself when
+  it calls `modelquorum ask` or `modelquorum panel` directly.
+- `docs/panel-output.schema.json` describes the JSON output of `panel`.
+
+### Changed
+
+- `ask` writes output format 7: the field `origin` after `session_id` in the JSON output and in the
+  run log, and the line `origin:` after `run:`. Every other field and line stays as in format 6.
+- `panel` writes output format 3: the field `origin` after `panel` and the line `origin:` after
+  `panel: started`.
+- `ask --handoff` writes envelope format 2 with the origin of the Codex session; the Codex hook
+  passes it on, so the result of the run on the host names the Codex session (`source`
+  `handoff:<source>`). Envelopes of format 1 are still read.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
