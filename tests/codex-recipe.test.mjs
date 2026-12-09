@@ -32,6 +32,7 @@ const BASE_ARGS = [
   '--json',
   '-c', S0,
   '-c', S1,
+  '-c', 'skills.include_instructions=false',
   '-o', ANSWER,
   '-',
 ];
@@ -72,7 +73,7 @@ test('the recipe sets no sandbox mode and no approval switch', () => {
       assert.ok(!arg.includes('sandbox'), arg);
       assert.ok(!['--full-auto', '--dangerously-bypass-approvals-and-sandbox', '--yolo'].includes(arg), arg);
     }
-    assert.equal(args.filter((arg) => arg === '-c').length, 3, 'exactly the two profile settings and the thinking level');
+    assert.equal(args.filter((arg) => arg === '-c').length, 4, 'exactly the two profile settings, the skills setting and the thinking level');
   } finally {
     ws.cleanup();
   }

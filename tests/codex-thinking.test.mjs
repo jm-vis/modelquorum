@@ -17,7 +17,7 @@ test.after(() => fs.rmSync(ANSWER_FOLDER, { recursive: true, force: true }));
 
 const S0 = 'default_permissions="mqguest"';
 const S1 = 'permissions.mqguest.filesystem={":minimal"="read", ":workspace_roots"={"."="read"}}';
-const BASE_ARGS = ['exec', '--enable', 'prefer_mxc', '--skip-git-repo-check', '--ignore-user-config', '--model', 'gpt-6.2-astra', '--json', '-c', S0, '-c', S1, '-o', ANSWER, '-'];
+const BASE_ARGS = ['exec', '--enable', 'prefer_mxc', '--skip-git-repo-check', '--ignore-user-config', '--model', 'gpt-6.2-astra', '--json', '-c', S0, '-c', S1, '-c', 'skills.include_instructions=false', '-o', ANSWER, '-'];
 const BEFORE_STDIN = BASE_ARGS.slice(0, -1);
 const effort = (level) => `model_reasoning_effort="${level}"`;
 
@@ -52,7 +52,7 @@ test('default thinking: without a level a fresh thread carries -c model_reasonin
     for (const type of ['review', 'second_opinion', 'plan_discussion']) {
       const call = buildCall({ root, answerFile: ANSWER, request: validated(ws, { type }) });
       assert.equal(call.ok, true, type);
-      assert.deepEqual(call.args, ['exec', '--enable', 'prefer_mxc', '--skip-git-repo-check', '--ignore-user-config', '--model', 'gpt-6.2-astra', '--json', '-c', S0, '-c', S1, '-o', ANSWER, '-c', 'model_reasoning_effort="medium"', '-'], type);
+      assert.deepEqual(call.args, ['exec', '--enable', 'prefer_mxc', '--skip-git-repo-check', '--ignore-user-config', '--model', 'gpt-6.2-astra', '--json', '-c', S0, '-c', S1, '-c', 'skills.include_instructions=false', '-o', ANSWER, '-c', 'model_reasoning_effort="medium"', '-'], type);
       assert.deepEqual(call.args, buildCall({ root, answerFile: ANSWER, request: validated(ws, { type }), thinking: 'medium' }).args, `${type}: equal to --thinking medium`);
       assert.deepEqual(checkStartArguments(call.args), { ok: true }, type);
     }

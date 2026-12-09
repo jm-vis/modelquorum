@@ -1,6 +1,6 @@
 {
   "name": "modelquorum",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Let your AI coding tools consult each other: one leads, others review, read-only and with proof.",
   "keywords": [
     "ai-coding-tools",
@@ -21,6 +21,7 @@
   },
   "files": [
     "CHANGELOG.md",
+    "build-info.json",
     "scripts/ask.mjs",
     "scripts/command.mjs",
     "scripts/crosscheck.mjs",
@@ -39,7 +40,10 @@
     "protocol/"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "prepack": "node -e \"import('./scripts/command.mjs').then((m) => m.stampBuild())\"",
+    "postpack": "node -e \"import('./scripts/command.mjs').then((m) => m.clearBuild())\"",
+    "install-global": "node -e \"import('./scripts/command.mjs').then((m) => m.installGlobal())\""
   },
   "engines": {
     "node": ">=20"

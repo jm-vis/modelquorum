@@ -7,7 +7,7 @@ for a `plain_question` request).
 
 ## How the rubric reaches the guest
 
-The building block checks the request first, with the question limit of the protocol (4000 UTF-16
+The building block checks the request first, with the question limit of the protocol (100000 UTF-16
 code units). When it builds the text for the guest, it puts the rubric (1597 UTF-16 code units)
 after the question, separated by an empty line (`requestFields` in `tools/shared/recipe.mjs`, used
 by the recipes of Claude Code, Codex and Mistral Vibe). Every request of the types `review`,

@@ -7,6 +7,8 @@ npm-debug.log*
 _derived/
 _graph_code_modelquorum/
 _graph_code_modelquorum_*/
+# commit stamp of `npm pack` (prepack writes it, postpack removes it)
+build-info.json
 
 # secrets never enter the repository
 .env

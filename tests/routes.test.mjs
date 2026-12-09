@@ -51,17 +51,17 @@ test('file: a folder is a usage error of --routes', () => {
   refusedAt(readRoutesFile(dir), '--routes');
 });
 
-test('file: 65536 bytes are read, 65537 bytes are refused (the request limit of the protocol, MAX_REQUEST_BYTES)', () => {
+test('file: MAX_REQUEST_BYTES bytes are read, one byte more is refused (the request limit of the protocol)', () => {
   // padding computed so that the file has exactly MAX_REQUEST_BYTES bytes: the JSON text plus spaces
   const base = JSON.stringify(fileOf([plainRoute()]));
   const exact = `${base}${' '.repeat(MAX_REQUEST_BYTES - Buffer.byteLength(base))}`;
-  assert.equal(Buffer.byteLength(exact), 65536);
+  assert.equal(Buffer.byteLength(exact), MAX_REQUEST_BYTES);
   accepted(readAs(exact));
   const over = `${exact} `;
-  assert.equal(Buffer.byteLength(over), 65537);
+  assert.equal(Buffer.byteLength(over), MAX_REQUEST_BYTES + 1);
   const result = readAs(over);
   refusedAt(result, '--routes');
-  assert.match(result.reason, /exceeds the limit of 65536 bytes/);
+  assert.ok(result.reason.includes(`exceeds the limit of ${MAX_REQUEST_BYTES} bytes`), result.reason);
 });
 
 test('file: invalid UTF-8 is refused', () => {

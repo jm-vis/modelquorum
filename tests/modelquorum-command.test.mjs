@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { RESULT_STATES } from '../protocol/contract.mjs';
-import { COMMAND_USAGE, runCommand } from '../scripts/command.mjs';
+import { BUILD_INFO_FILE, COMMAND_USAGE, readOwnVersion, runCommand } from '../scripts/command.mjs';
 import { runSelftestCommand } from '../scripts/selftest-command.mjs';
 import { loadRecording, makeStandIn as makeClaudeStandIn, standInCallPath as claudeStandInPath } from './claude-helpers.mjs';
 import {
@@ -54,6 +54,30 @@ test('command: no subcommand or an unknown one prints the usage line, exit 2, no
     const r = await collect((print) => runCommand({ argv, callPaths: {}, selftestBindings: never, env: {}, print }));
     assert.equal(r.exit, 2, argv.join(' '));
     assert.deepEqual(r.lines, [COMMAND_USAGE]);
+  }
+});
+
+test('--version: version and commit, as a line or JSON; extra arguments are a usage error', async () => {
+  const ownVersion = () => ({ version: '9.9.9', commit: 'abc1234' });
+  const line = await collect((print) => runCommand({ argv: ['--version'], callPaths: {}, selftestBindings: never, env: {}, print, ownVersion }));
+  assert.deepEqual(line, { exit: 0, lines: ['modelquorum 9.9.9 (abc1234)'] });
+  const json = await collect((print) => runCommand({ argv: ['--version', '--json'], callPaths: {}, selftestBindings: never, env: {}, print, ownVersion }));
+  assert.deepEqual(json, { exit: 0, lines: ['{"version":"9.9.9","commit":"abc1234"}'] });
+  const extra = await collect((print) => runCommand({ argv: ['--version', 'x'], callPaths: {}, selftestBindings: never, env: {}, print, ownVersion }));
+  assert.deepEqual(extra, { exit: 2, lines: [COMMAND_USAGE] });
+});
+
+test('readOwnVersion: the stamp of a packed copy wins; without stamp and git the commit is unknown', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mq-own-version-'));
+  try {
+    fs.writeFileSync(path.join(root, 'package.json'), '{"version":"1.2.3"}');
+    assert.deepEqual(readOwnVersion(root), { version: '1.2.3', commit: 'unknown' });
+    fs.writeFileSync(path.join(root, BUILD_INFO_FILE), '{"commit":"21ddce4"}');
+    assert.deepEqual(readOwnVersion(root), { version: '1.2.3', commit: '21ddce4' });
+    fs.writeFileSync(path.join(root, BUILD_INFO_FILE), '{"commit":"not a hash"}');
+    assert.deepEqual(readOwnVersion(root), { version: '1.2.3', commit: 'unknown' });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -209,6 +233,8 @@ test('package: the bin entry modelquorum points at the entry, the package is pub
   assert.ok(Array.isArray(pkg.files) && pkg.files.includes('scripts/modelquorum.mjs'), 'the entry is in files');
   for (const entry of pkg.files) {
     assert.ok(!entry.startsWith('tests') && !entry.startsWith('docs'), `no tests and no images in files: ${entry}`);
+    // The commit stamp exists only while `npm pack` runs (prepack writes it, postpack removes it).
+    if (entry === BUILD_INFO_FILE) continue;
     assert.ok(fs.existsSync(path.join(here, '..', entry)), `files names an existing path: ${entry}`);
   }
   assert.ok(fs.readFileSync(MODELQUORUM, 'utf8').startsWith('#!/usr/bin/env node\n'));

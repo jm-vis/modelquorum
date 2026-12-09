@@ -12,7 +12,7 @@ import { loadRecording, makeStandIn, standInCallPath, startCounters } from './cl
 import { makeWorkspace, validRequest } from './helpers.mjs';
 
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const BASE_ARGS = ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'claude-fable-5-2', '--output-format', 'json', '--max-turns', '5'];
+const BASE_ARGS = ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'claude-opus-5-5', '--output-format', 'json', '--max-turns', '5'];
 const LEVEL_REFUSED = 'thinking level must be one of low, medium, high, xhigh, max';
 
 const canon = (ws) => fs.realpathSync.native(ws.root);

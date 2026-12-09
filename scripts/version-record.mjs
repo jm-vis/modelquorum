@@ -44,7 +44,7 @@ export const RECORD_FIELDS = Object.freeze(['version', 'checked']);
 
 /**
  * The most bytes of a record file that are read: the limit of the request file of the protocol
- * (`MAX_REQUEST_BYTES`, 65536), reused for this other small file of the caller; not a limit of its own.
+ * (`MAX_REQUEST_BYTES` in `protocol/contract.mjs`), reused for this other small file of the caller; not a limit of its own.
  * A larger file is a refused record.
  */
 export const RECORD_READ_LIMIT = MAX_REQUEST_BYTES;

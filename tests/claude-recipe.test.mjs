@@ -8,7 +8,7 @@ import { guestStartCounter, readVersion, runGuest, versionStartCounter } from '.
 import { makeStandIn, standInCallPath, standInProgram, startCounters } from './claude-helpers.mjs';
 import { makeWorkspace, validRequest } from './helpers.mjs';
 
-const BASE_ARGS = ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'claude-fable-5-2', '--output-format', 'json', '--max-turns', '5'];
+const BASE_ARGS = ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'claude-opus-5-5', '--output-format', 'json', '--max-turns', '5'];
 
 const canon = (ws) => fs.realpathSync.native(ws.root);
 
@@ -20,21 +20,21 @@ function validated(ws, over = {}) {
 
 test('the allowed read set is exactly the measured read tool', () => {
   assert.deepEqual([...ALLOWED_READ_SET], ['Read']);
-  assert.equal(DEFAULT_MODEL, 'claude-fable-5-2');
+  assert.equal(DEFAULT_MODEL, 'claude-opus-5-5');
 });
 
-test('default model: without a model the effective argument list carries --model claude-fable-5-2, a full name with hyphens and digits, and the start check accepts it', async () => {
+test('default model: without a model the effective argument list carries --model claude-opus-5-5, a full name with hyphens and digits, and the start check accepts it', async () => {
   const ws = makeWorkspace();
   const standIn = makeStandIn();
   try {
     const call = buildCall({ root: canon(ws), maxTurns: 5, request: validated(ws) });
     assert.equal(call.ok, true);
-    assert.deepEqual(call.args.slice(5, 7), ['--model', 'claude-fable-5-2']);
+    assert.deepEqual(call.args.slice(5, 7), ['--model', 'claude-opus-5-5']);
     assert.deepEqual(checkStartArguments(call.args), { ok: true });
     // the list the stand-in program received through the call path, without a model option
     const result = await standInCallPath()({ requestText: JSON.stringify(validRequest()), root: ws.root, timeoutMs: 20000, maxTurns: 5, env: standIn.env({ output: '{}' }) });
     assert.equal(result.started, true);
-    assert.deepEqual(standIn.readLog().argv, ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'claude-fable-5-2', '--output-format', 'json', '--max-turns', '5']);
+    assert.deepEqual(standIn.readLog().argv, ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'claude-opus-5-5', '--output-format', 'json', '--max-turns', '5']);
   } finally {
     standIn.cleanup();
     ws.cleanup();
@@ -174,7 +174,7 @@ const B6_REFUSED = [
   ['restriction removed', without('--restricted'), 'start refused: restriction missing (--restricted)'],
   ['mcp restriction removed', without('--strict-mcp-config'), 'start refused: restriction missing (--strict-mcp-config)'],
   ['tool permission removed', ['-p', '--restricted', '--strict-mcp-config', '--model', 'sonnet', '--output-format', 'json'], 'start refused: tool permission missing (--tools)'],
-  ['explicit model removed', without('--model', 'claude-fable-5-2'),'start refused: explicit model missing (--model)'],
+  ['explicit model removed', without('--model', 'claude-opus-5-5'),'start refused: explicit model missing (--model)'],
   ['write tool added to the list', [...BASE_ARGS.slice(0, 4), 'Read,Write', ...BASE_ARGS.slice(5)], 'start refused: tool outside the allowed read set'],
   ['shell tool added by a repeated flag', [...BASE_ARGS, '--tools', 'Bash'], 'start refused: tool outside the allowed read set'],
   ['shell tool with a pattern', [...BASE_ARGS, '--tools=Bash(git:*)'], 'start refused: tool outside the allowed read set'],

@@ -37,6 +37,13 @@ export const PROFILE_SETTINGS = Object.freeze([
 ]);
 
 /**
+ * Keeps the skills catalog of the caller's home out of the model context. Without it the guest saw
+ * the caller's skill list and tried to read skill files outside the root (refused by the isolation,
+ * one extra model request per attempt; ModelLedger measurement 2026-12-09).
+ */
+export const SKILLS_SETTING = 'skills.include_instructions=false';
+
+/**
  * The thinking levels of the caller this recipe passes to Codex (`--thinking <level>` of `ask`):
  * exactly the two measured on 2026-11-29 with codex-cli 0.167.0-alpha.3.2 (the CLI accepted both, and
  * the session file named the applied level in `turn_context.payload.effort`). Any other level is
@@ -171,6 +178,8 @@ export function buildCall(input) {
       PROFILE_SETTINGS[0],
       '-c',
       PROFILE_SETTINGS[1],
+      '-c',
+      SKILLS_SETTING,
       '-o',
       answerFile,
     ];
@@ -224,6 +233,7 @@ function classifySetting(value) {
   if (key.toLowerCase().includes('sandbox')) return { reason: 'start refused: sandbox setting is not allowed' };
   if (value === PROFILE_SETTINGS[0]) return { name: 'default_permissions' };
   if (value === PROFILE_SETTINGS[1]) return { name: 'filesystem' };
+  if (value === SKILLS_SETTING) return { name: 'skills' };
   // The thinking level: exactly the text the recipe writes, for one of the two measured levels; any
   // other value of this key is a setting the recipe does not set (below).
   if (EFFORT_SETTINGS.includes(value)) return { name: 'reasoning_effort' };

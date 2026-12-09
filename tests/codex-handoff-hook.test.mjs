@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HANDOFF_FOLDER, runAsk } from '../scripts/ask.mjs';
+import { MAX_REQUEST_BYTES } from '../protocol/contract.mjs';
 import { Readable } from 'node:stream';
 import { checkEnvelope, entryOf, fieldMessage, MAX_EVENT_BYTES, MESSAGES, NOT_REPORTED, readInput, runHandoffHook, startAskProcess } from '../tools/codex/hooks/posttool-vibe-handoff-run.mjs';
 import { tryLink, validRequest } from './helpers.mjs';
@@ -554,18 +555,19 @@ function requestOfSize(size) {
   return Buffer.from(text + ' '.repeat(size - Buffer.byteLength(text)));
 }
 
-test('envelope: exactly 65536 request bytes are allowed', () =>
+// The hook keeps its own copy of the request limit; these two tests hold it equal to MAX_REQUEST_BYTES.
+test('envelope: exactly MAX_REQUEST_BYTES request bytes are allowed', () =>
   withRig(async (rig) => {
-    rig.envelope(rig.fields({ request_base64: requestOfSize(65536).toString('base64') }));
+    rig.envelope(rig.fields({ request_base64: requestOfSize(MAX_REQUEST_BYTES).toString('base64') }));
     const ask = fakeAsk();
     await hook(rig, { ask });
     assert.equal(ask.calls.length, 1);
-    assert.equal(ask.calls.request.length, 65536);
+    assert.equal(ask.calls.request.length, MAX_REQUEST_BYTES);
   }));
 
-test('envelope: 65537 request bytes are refused', () =>
+test('envelope: MAX_REQUEST_BYTES + 1 request bytes are refused', () =>
   withRig(async (rig) => {
-    assert.equal(await refusedEnvelope(rig, rig.fields({ request_base64: requestOfSize(65537).toString('base64') })), refusalText(fieldMessage('request_base64')));
+    assert.equal(await refusedEnvelope(rig, rig.fields({ request_base64: requestOfSize(MAX_REQUEST_BYTES + 1).toString('base64') })), refusalText(fieldMessage('request_base64')));
   }));
 
 test('a request for tool codex is refused', () =>

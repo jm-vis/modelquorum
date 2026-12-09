@@ -322,7 +322,7 @@ test('codex --thinking: another value, an empty value, a doubled option and --se
 // The thinking level of Claude Code through ask
 
 const CLAUDE_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const CLAUDE_BASE_ARGS = ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'claude-fable-5-2', '--output-format', 'json', '--max-turns', '20'];
+const CLAUDE_BASE_ARGS = ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read', '--model', 'claude-opus-5-5', '--output-format', 'json', '--max-turns', '20'];
 
 test('claude without --thinking: the effective argument list is character for character the list of 0.2.0; each of the five levels adds --effort <level> and the line of the requested level', () =>
   withClaude(async ({ ws, files, env, paths, standIn }) => {

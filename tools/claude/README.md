@@ -94,7 +94,7 @@ The command that is built (arguments are a list, the request text goes to stdin)
 - **Paths:** the request text lists each path relative to the workspace root, with forward
   slashes (`.` for the root itself), because the guest runs with the root as its working
   directory. Directory names above the root are not sent.
-- **Model:** a parameter of the recipe. The default is the model name `claude-fable-5-2`; an alias
+- **Model:** a parameter of the recipe. The default is the model name `claude-opus-5-5`; an alias
   or another name is passed with the option `model` (`--model <name>` of `modelquorum ask`). This
   is a setting you may change; nothing else in the recipe depends on it. The recipe and the start
   check take any plain name (no white space, no control character, no leading `-`), so a full name
@@ -220,7 +220,7 @@ first).
 |---|---|---|---|
 | `requestText` | `request refused: request: must be text or bytes` | same | `request refused: request: invalid JSON ...` |
 | `root` | `request refused: root: workspace root must be a non-empty path` | same | same |
-| `model` | default `claude-fable-5-2` | `model must be a plain name` | same |
+| `model` | default `claude-opus-5-5` | `model must be a plain name` | same |
 | `sessionId` | fresh session | `session reference must be a plain token` (plan discussion only; ignored for other types) | same |
 | `maxTurns` | `max turns must be a positive whole number` | same | same |
 | `thinking` | no `--effort` | `thinking level must be one of low, medium, high, xhigh, max` | same |
@@ -268,7 +268,7 @@ stdin.
 
 2026-11-20, 2.1.319: a small request with this recipe and the model alias `sonnet` cost about 0.004
 to 0.012 USD (list price as reported in `total_cost_usd`). The default model is
-`claude-fable-5-2`. The same small request without `--restricted` and `--model`
+`claude-opus-5-5`. The same small request without `--restricted` and `--model`
 loaded the caller's full profile on the tool's own default model and reported 3.69 USD. That is why the
 recipe always passes `--restricted`, `--strict-mcp-config` and an explicit `--model`. The
 self-test is a live call and costs model time; `npm test` never calls the tool.

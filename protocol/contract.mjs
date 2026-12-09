@@ -28,9 +28,9 @@ export const RESERVED_KEYS = Object.freeze(['__proto__', 'constructor', 'prototy
  * Lengths of text are counted in UTF-16 code units (`String.length`).
  * MAX_PATHS counts distinct resolved paths.
  */
-export const MAX_REQUEST_BYTES = 65536;
+export const MAX_REQUEST_BYTES = 262144;
 export const MAX_PATHS = 50;
-export const MAX_QUESTION_LENGTH = 4000;
+export const MAX_QUESTION_LENGTH = 100000;
 export const MAX_ANSWER_LENGTH = 200000;
 
 /** Verdict line: exact spellings, compared as strings. */

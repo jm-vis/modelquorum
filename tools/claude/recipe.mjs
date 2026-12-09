@@ -15,7 +15,7 @@ import { PLAIN_QUESTION, PLAIN_TOKEN, buildPrompt, listedPaths, refuse, requestF
 export const ALLOWED_READ_SET = Object.freeze(['Read']);
 
 /** Default model name. A setting the user may change; the recipe always passes a model. */
-export const DEFAULT_MODEL = 'claude-fable-5-2';
+export const DEFAULT_MODEL = 'claude-opus-5-5';
 
 /**
  * The two environment variables through which a route with `provider` (`scripts/routes.mjs`) hands

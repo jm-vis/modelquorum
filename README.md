@@ -4,7 +4,7 @@
 
 Let your AI coding tools consult each other: one leads, others review. Read-only, with proof.
 
-Version 0.4.0 of ModelQuorum (package and command: `modelquorum`): the protocol contract and the
+Version 0.4.1 of ModelQuorum (package and command: `modelquorum`): the protocol contract and the
 building blocks for Claude Code, Codex and Mistral Vibe.
 
 ## Why ModelQuorum
@@ -57,6 +57,11 @@ From source:
     git clone https://github.com/jm-vis/modelquorum.git
     cd modelquorum
     node scripts/modelquorum.mjs
+
+From a clone as the global command: `npm run install-global` packs the committed clone and installs
+that package (a clone with uncommitted changes is refused). `modelquorum --version` (`--json` for
+`{"version","commit"}`) shows which state runs, e.g. `modelquorum 0.4.1 (21ddce4)`; a clone shows its
+own commit, with `+dirty` for uncommitted changes.
 
 Without arguments the command prints its usage line and exits with code 2; it starts no tool and
 calls no model. The examples in this README and in the tool READMEs are written for a clone: with
@@ -136,14 +141,14 @@ removes again (Codex adds a protection probe). It costs model time, stores nothi
 default model of the tool (see Defaults below); for Vibe `--model <name>` picks another.
 
 **Defaults.** Every reviewer works with a strong model out of the box: Claude Code on
-`claude-fable-5-2`, Codex on `gpt-6.2-astra` at thinking level `medium`, Mistral Vibe on
+`claude-opus-5-5`, Codex on `gpt-6.2-astra` at thinking level `medium`, Mistral Vibe on
 `zai-glm-5-3-flash`. `--model <name>` picks another model, `--thinking <level>` another level for a new
 session. What
 applies to a call of `ask` when you give no option, and the option that changes it:
 
 | Setting | Claude Code | Codex | Mistral Vibe | Option |
 |---|---|---|---|---|
-| Model | `claude-fable-5-2` | `gpt-6.2-astra` | `zai-glm-5-3-flash` | `--model <name>` |
+| Model | `claude-opus-5-5` | `gpt-6.2-astra` | `zai-glm-5-3-flash` | `--model <name>` |
 | Thinking level | none passed (a resumed session gets none) | `medium` (a resumed thread gets none) | none passed | `--thinking <level>` (Claude Code: `low`, `medium`, `high`, `xhigh` or `max`; Codex: `medium` or `high`) |
 | Time limit of the whole call | 600000 ms | 600000 ms | 600000 ms | `--timeout-ms <n>` |
 | Turn limit | 20 | none (the option is refused) | 20 | `--max-turns <n>` |
@@ -253,7 +258,7 @@ time; `npm test` never runs the command against a tool.
 
 | Option | Meaning |
 |---|---|
-| `--request <file>` | required; the request file, read once as bytes (at most 65536), strict UTF-8 without a byte order mark |
+| `--request <file>` | required; the request file, read once as bytes (at most 262144), strict UTF-8 without a byte order mark |
 | `--root <folder>` | required; the workspace root; a relative folder is resolved against the current folder |
 | `--model <name>` | the model; without it the default model of the tool (see "Defaults" in the quick start) |
 | `--thinking <level>` | a thinking level (see below; `codex` without it: `medium`); for `claude` not with `--route` or `--fallback` |
@@ -324,7 +329,7 @@ model) Vibe accepted a word its help text does not name; this repository has not
 level. If the guest process fails, the handling of a failed guest call applies.
 
 The review rubric: for a review, a plan discussion and a second opinion, the building block puts a
-fixed text after the question of the request when it builds the text for the guest, after the request check (the question limit of 4000 UTF-16 code
+fixed text after the question of the request when it builds the text for the guest, after the request check (the question limit of 100000 UTF-16 code
 units stays as it is). It holds the levels `MUST`, `SHOULD`, `MAY` with their criteria and the answer
 form of the protocol, it asks each `MUST` text to end with the smallest fix as literal replacement
 text, and it says that this form overrides any other form the question asks for. Its last sentence
@@ -636,7 +641,7 @@ seat is a complete path.
 
 | Option | Meaning |
 |---|---|
-| `--request <file>` | the lineup file (below), at most 65536 bytes, read with the strict JSON reader of the protocol (duplicate and reserved keys refused; a byte order mark is refused as invalid JSON) |
+| `--request <file>` | the lineup file (below), at most 262144 bytes, read with the strict JSON reader of the protocol (duplicate and reserved keys refused; a byte order mark is refused as invalid JSON) |
 | `--root <folder>` | the workspace root of every seat |
 | `--out <folder>` | the target of the files of the seats that are written successfully; must not exist yet, its parent folder must exist; created exclusively |
 | `--log <file>` | the run log, required; each seat that reaches its building block appends its line; when `ask` cannot confirm that the line was written completely, it reports `log: error` (in the `ask.txt` of the seat, if that file was written), which says only that the confirmation is missing, not whether a line is in the log; a seat refused before its building block writes no line |
@@ -649,7 +654,7 @@ There is no `--session` and no `--model` on the command level. `--request`, `--o
 must each lie outside `--root`, `--log` must not lie in `--out` and must not be the file of
 `--request`, all decided by the text rule of `--log` in `ask`.
 
-The lineup file has exactly the fields `type` (only `review`), `question` (a string, at most 4000
+The lineup file has exactly the fields `type` (only `review`), `question` (a string, at most 100000
 UTF-16 code units), `paths` (a list of at most 50 strings, passed on unchanged in order, duplicates
 included; their content and the link rule are checked by the building block), `mode` (`parallel`
 or `sequential`) and `seats` (one to three seats). A seat has exactly `id`, `tool` (`claude`,
@@ -821,7 +826,7 @@ The reference for every field and every check follows.
     node scripts/modelquorum.mjs selftest --route <id> [--routes <file>] [--state <file>]
 
 The routes file is a file of the caller: `--routes`, else `MODELQUORUM_ROUTES_FILE` (the option
-wins). It is read once as bytes, at most 65536 (the limit of the request file of the protocol),
+wins). It is read once as bytes, at most 262144 (the limit of the request file of the protocol),
 strict UTF-8 without a byte order mark, with the strict JSON reader of the protocol (duplicate and
 reserved keys refused). The top level has `routes` (a list, not empty) and optionally `fallbacks` (an
 object); any other field on any level is a usage error with its field path.
@@ -1019,7 +1024,7 @@ without a run, so `versions` does not check the Vibe model; `--check vibe` does.
 
 Record file: `{"claude": {"version": "2.1.319", "checked": "2026-11-25"}, ...}`, per tool exactly
 `version` and `checked` (the date, UTC); no path, no model answer, no environment value. It is read
-once within 65536 bytes (the limit of the request file), strict UTF-8 without a byte order mark, with
+once within 262144 bytes (the limit of the request file), strict UTF-8 without a byte order mark, with
 the strict JSON reader of the protocol: a wrong type, `null`, an empty file, a duplicate or reserved
 key, an unknown tool or field, a value with white space, control or invisible characters, or a date
 that does not exist is a refused record file, which counts as missing (every tool `changed`; never

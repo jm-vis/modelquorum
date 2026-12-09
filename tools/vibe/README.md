@@ -585,8 +585,9 @@ When a Mistral Vibe session is the caller of `modelquorum ask` or `modelquorum p
 stdin; the hook adds ` --origin vibe:<session id>` to the command and changes nothing else.
 
 It is a `pre_tool` hook for the shell tools `file_system.bash` and `process.start`. It extends one
-direct call only: the command, after trimming, starts with `modelquorum ask ` or `modelquorum
-panel ` (a comparison of the start of the text), holds none of the characters `;`, `&`, `|`, `<`,
+direct call only: the command must not start or end with white space (as defined by JavaScript's String.prototype.trim();
+such a command stays unchanged), starts with `modelquorum ask ` or `modelquorum panel ` (a
+comparison of the start of the unchanged text), holds none of the characters `;`, `&`, `|`, `<`,
 `>`, `#`, the backtick, `$`, `(`, `)`, `{`, `}` and no line break, does not end with `\`, holds an
 even number of `"` and of `'`, and has no argument `--origin` or `--origin-record` yet (compared as
 whole shell words with their quotes removed; `--origin` inside a value does not count). The session id must follow the
@@ -595,7 +596,9 @@ so it needs no quotes. In every other case (a chain of commands, another command
 option, another id, an event that cannot be read) the hook prints nothing and the command runs as
 written. It never refuses a tool call, never sends text to the model and always ends with exit
 code 0. A command that starts the package in another way (for example through `node` and the path
-of the entry) is left as it is; pass `--origin` yourself there.
+of the entry) is left as it is; pass `--origin` yourself there. The hook appends
+` --origin vibe:<session id>` to the unchanged command text. The file imports only from Node, so it
+also runs as a copy outside the package.
 
 Installation is a step you take in your own Vibe configuration, in `hooks.toml`:
 

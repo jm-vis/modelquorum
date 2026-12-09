@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { MAX_REQUEST_BYTES } from '../protocol/contract.mjs';
 import { readRecord, RECORD_FIELDS, RECORD_FILE_OPS, recordText, writeRecord } from '../scripts/version-record.mjs';
 
 function stateDir() {
@@ -92,12 +93,12 @@ test('record: every refused form counts as missing, no exception', () => {
 test('record: a file above the read limit and a path that cannot be looked at are refused (count as missing); a path below a file is missing', (t) => {
   const s = stateDir();
   try {
-    // valid JSON that is one byte above the limit of the request file (65536)
+    // valid JSON that is one byte above the limit of the request file (MAX_REQUEST_BYTES)
     const big = JSON.stringify({ claude: { version: '1', checked: '2026-11-25' } });
-    fs.writeFileSync(s.file, `${big}${' '.repeat(65536 + 1 - big.length)}`);
-    assert.equal(fs.statSync(s.file).size, 65537);
+    fs.writeFileSync(s.file, `${big}${' '.repeat(MAX_REQUEST_BYTES + 1 - big.length)}`);
+    assert.equal(fs.statSync(s.file).size, MAX_REQUEST_BYTES + 1);
     assert.equal(readRecord(s.file).status, 'refused');
-    fs.writeFileSync(s.file, `${big}${' '.repeat(65536 - big.length)}`);
+    fs.writeFileSync(s.file, `${big}${' '.repeat(MAX_REQUEST_BYTES - big.length)}`);
     assert.equal(readRecord(s.file).status, 'read', 'exactly on the limit');
     assert.equal(readRecord(path.join(s.file, 'below.json')).status, 'missing', 'a path below a file');
     const lstat = fs.lstatSync;

@@ -5,7 +5,7 @@
 // Options (all read once; any other option is refused as `unknown option`):
 //   requestText  the request file as text
 //   root         workspace root, set by the caller
-//   model        model alias or name, default `claude-fable-5-2`
+//   model        model alias or name, default `claude-opus-5-5`
 //   sessionId    session reference of the previous round (plan discussion only)
 //   timeoutMs    time limit set by the caller
 //   maxTurns     turn limit set by the caller, no default

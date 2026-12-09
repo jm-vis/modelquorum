@@ -118,7 +118,7 @@ test('rubric: requestFields gives the question of the request, an empty line and
   }
 });
 
-test('rubric: each recipe (claude, codex, vibe) puts the block once into the text for the guest, directly after the question, for a question of 4000 UTF-16 code units', () => {
+test('rubric: each recipe (claude, codex, vibe) puts the block once into the text for the guest, directly after the question, for a question of MAX_QUESTION_LENGTH UTF-16 code units', () => {
   const ws = makeWorkspace();
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mq-recipe-'));
   try {

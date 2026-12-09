@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-09
+
+### Added
+
+- `modelquorum --version [--json]` prints the version and the commit the package was built from, e.g.
+  `modelquorum 0.4.1 (21ddce4)`; a git checkout shows its commit, with `+dirty` for uncommitted changes.
+- `npm pack` stamps the commit into `build-info.json` and refuses a checkout with uncommitted changes;
+  `npm run install-global` packs the committed checkout and installs it as the global `modelquorum`.
+
+### Changed
+
+- Codex guest: the skills catalog of the caller stays out of the guest
+  (`skills.include_instructions=false`).
+- Claude guest: the default model is `claude-opus-5-5`.
+
+- Protocol limits: the question limit is now 100000 characters (UTF-16 code units, was 4000) and the
+  request file 262144 bytes (was 65536), so review material can travel inside the question instead of
+  a file in the root.
+- Vibe origin hook: a command with white space at its start or end now stays unchanged; the hook no
+  longer trims it before it appends `--origin`.
+- Vibe origin hook: `tools/vibe/hooks/pretool-origin.mjs` imports only from Node and runs as a copy on
+  its own.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

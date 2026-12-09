@@ -22,6 +22,7 @@ import {
   MACOS_IOREG,
   MACOS_IOREG_ARGS,
   NO_HOST_SOURCE,
+  ORIGIN_ID,
   ORIGIN_OPTION_REASON,
   ORIGIN_RECORD_REASON,
   ORIGIN_SOURCES,
@@ -36,7 +37,7 @@ import {
 } from '../scripts/origin.mjs';
 import { PANEL_FORMAT_VERSION, PANEL_USAGE, runPanel } from '../scripts/panel.mjs';
 import { askArguments, runHandoffHook } from '../tools/codex/hooks/posttool-vibe-handoff-run.mjs';
-import { extendedCommand, MAX_EVENT_BYTES as VIBE_MAX_EVENT_BYTES, runOriginHook } from '../tools/vibe/hooks/pretool-origin.mjs';
+import { extendedCommand, ORIGIN_ID as VIBE_ORIGIN_ID, MAX_EVENT_BYTES as VIBE_MAX_EVENT_BYTES, runOriginHook } from '../tools/vibe/hooks/pretool-origin.mjs';
 import { RESULT_STATES } from '../protocol/contract.mjs';
 import { assertSameList, assertSameValue, makeWorkspace, UNKNOWN_ORIGIN, UNKNOWN_ORIGIN_LINE, validProof, validRequest } from './helpers.mjs';
 
@@ -743,17 +744,70 @@ test('Vibe hook: a direct call of modelquorum ask or panel gets --origin vibe:<s
   for (const [command, toolName] of [
     ['modelquorum ask --request r.json --root ws', 'file_system.bash'],
     ['modelquorum panel --request lineup.json --root ws --out out', 'process.start'],
-    ['  modelquorum ask --request "my file.json" --root \'w s\'  ', 'file_system.bash'],
+    ['modelquorum ask --request "my file.json" --root \'w s\'', 'file_system.bash'],
   ]) {
     const output = runOriginHook({ input: vibeEvent(command, { toolName }) });
     assert.notEqual(output, '', command);
     const value = JSON.parse(output);
     assertSameList(Object.keys(value), ['hook_specific_output'], 'the one key');
     assertSameList(Object.keys(value.hook_specific_output), ['tool_input'], 'only tool_input');
-    assert.equal(value.hook_specific_output.tool_input.command, `${command.trim()} --origin vibe:${SESSION}`);
+    assert.equal(value.hook_specific_output.tool_input.command, `${command} --origin vibe:${SESSION}`);
     assert.equal(value.hook_specific_output.tool_input.timeout, 30, 'the other field');
   }
+  // white space at the start or end: the command stays unchanged (no trim)
+  assert.equal(runOriginHook({ input: vibeEvent('  modelquorum ask --request "my file.json" --root \'w s\'  ') }), '');
   assert.equal(extendedCommand('modelquorum ask --json', 'a.b_c-1'), 'modelquorum ask --json --origin vibe:a.b_c-1');
+});
+
+test('Vibe hook: the file stands alone; it has only static imports from node: and no dynamic import or require', () => {
+  const source = fs.readFileSync(VIBE_HOOK_FILE, 'utf8');
+  // Allowed: `import <bindings> from 'node:...';` at the very start of a line, where <bindings> is a
+  // default name, `{ a, b as c }`, `* as ns`, or a default name followed by one of the other two.
+  // Everything else that names `import` or `require` (indented imports, side-effect imports,
+  // `import (` with a space, parentheses or comments in the binding part, require) fails;
+  // `import.meta` is allowed.
+  const name = String.raw`[A-Za-z_$][A-Za-z0-9_$]*`;
+  const specifier = String.raw`${name}(?:[ \t]+as[ \t]+${name})?`;
+  const named = String.raw`\{[ \t]*${specifier}(?:[ \t]*,[ \t]*${specifier})*[ \t]*,?[ \t]*\}`;
+  const namespace = String.raw`\*[ \t]+as[ \t]+${name}`;
+  const bindings = String.raw`(?:${name}(?:[ \t]*,[ \t]*(?:${named}|${namespace}))?|${named}|${namespace})`;
+  const allowedImport = new RegExp(String.raw`^import[ \t]+${bindings}[ \t]+from[ \t]+(['"])node:[a-z/]+\1;[ \t]*\r?$`, 'gm');
+  assert.ok((source.match(allowedImport) ?? []).length > 0, 'the file has imports');
+  const rest = source.replace(allowedImport, '').replace(/\bimport\.meta\b/g, '');
+  assert.doesNotMatch(rest, /\b(?:import|require)\b/, 'only static imports from node:, no dynamic import or require');
+});
+
+test('Vibe hook: its id rule equals ORIGIN_ID of scripts/origin.mjs', () => {
+  assert.equal(VIBE_ORIGIN_ID.source, ORIGIN_ID.source);
+  assert.equal(VIBE_ORIGIN_ID.flags, ORIGIN_ID.flags);
+});
+
+test('Vibe hook: a copy alone in an empty folder under the house name gives the same answer as the original', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mq-vibe-origin-copy-'));
+  try {
+    const copy = path.join(dir, 'pretool-modelquorum-origin-add.mjs');
+    fs.copyFileSync(VIBE_HOOK_FILE, copy);
+    const input = JSON.stringify({ session_id: 'probe-1', tool_name: 'file_system.bash', tool_input: { command: 'modelquorum ask probe' } });
+    const outputs = [VIBE_HOOK_FILE, copy].map((file) => {
+      const result = spawnSync(process.execPath, [file], { input, encoding: 'utf8', env: { SystemRoot: process.env.SystemRoot ?? '' } });
+      assert.equal(result.status, 0, file);
+      assert.equal(commandOf(result.stdout), 'modelquorum ask probe --origin vibe:probe-1', file);
+      return result.stdout;
+    });
+    assert.equal(outputs[1], outputs[0]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Vibe hook: white space at the start or end (U+00A0 included) leaves the command unchanged; an accepted command keeps its text as the prefix', () => {
+  for (const command of [' modelquorum ask probe', ' modelquorum ask probe', 'modelquorum ask probe ']) {
+    assert.equal(runOriginHook({ input: vibeEvent(command) }), '', `unchanged: ${JSON.stringify(command)}`);
+  }
+  const command = 'modelquorum ask probe';
+  const output = runOriginHook({ input: vibeEvent(command) });
+  assert.notEqual(output, '');
+  assert.ok(commandOf(output).startsWith(command), 'the original text is the prefix');
 });
 
 test('Vibe hook: the command stays unchanged (no output) for an existing --origin, a chain, a comment, an odd number of quotes, a final backslash, a foreign command', () => {

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { MAX_QUESTION_LENGTH, RESULT_STATES, REVIEW_RUBRIC } from '../protocol/contract.mjs';
+import { MAX_QUESTION_LENGTH, MAX_REQUEST_BYTES, RESULT_STATES, REVIEW_RUBRIC } from '../protocol/contract.mjs';
 import { checkAnswer, readVerdictLine } from '../protocol/validate.mjs';
 import * as askModule from '../scripts/ask.mjs';
 import { appendLogLine, DEFAULT_MAX_TURNS, DEFAULT_TIMEOUT_MS, NO_VERDICT_REASONS, NUMBER_LIMITS, proofComplete, runAsk } from '../scripts/ask.mjs';
@@ -256,7 +256,7 @@ test('ask claude: the shortest valid call starts the guest once and gives a resu
     // the defaults of the entry reach the call: turn limit 20, the model of the recipe
     const { argv } = standIn.readLog();
     assert.equal(argv[argv.indexOf('--max-turns') + 1], String(DEFAULT_MAX_TURNS));
-    assert.equal(argv[argv.indexOf('--model') + 1], 'claude-fable-5-2');
+    assert.equal(argv[argv.indexOf('--model') + 1], 'claude-opus-5-5');
   }));
 
 test('ask codex: the shortest valid call starts the guest once and gives a result with a proof record', () =>
@@ -495,23 +495,24 @@ test('ask: the entry refuses invalid UTF-8, a byte order mark and a duplicate to
 
 test('ask: a request file that cannot be read or is above the size limit is exit 2, nothing starts', () =>
   withClaude(async ({ ws, files, env, paths }) => {
-    // MAX_REQUEST_BYTES of the protocol is 65536: a file of 65537 bytes is one above. The frame
-    // around the question is 45 + 13 = 58 bytes, so the question has 65537 - 58 = 65479 bytes.
-    const big = files.request(`{"type":"review","tool":"claude","question":"${'x'.repeat(65537 - 58)}","paths":[]}`);
-    assert.equal(fs.statSync(big).size, 65537);
-    for (const [file, reason] of [[files.file('missing.json'), 'request file cannot be read'], [files.dir, 'request file cannot be read'], [big, 'request file exceeds the limit of 65536 bytes']]) {
+    // A file of MAX_REQUEST_BYTES + 1 bytes is one above the limit of the protocol. The frame
+    // around the question is 45 + 13 = 58 bytes, so the question has MAX_REQUEST_BYTES + 1 - 58 bytes.
+    const big = files.request(`{"type":"review","tool":"claude","question":"${'x'.repeat(MAX_REQUEST_BYTES + 1 - 58)}","paths":[]}`);
+    assert.equal(fs.statSync(big).size, MAX_REQUEST_BYTES + 1);
+    for (const [file, reason] of [[files.file('missing.json'), 'request file cannot be read'], [files.dir, 'request file cannot be read'], [big, `request file exceeds the limit of ${MAX_REQUEST_BYTES} bytes`]]) {
       const c = counted(paths);
       const r = await ask(['--request', file, '--root', ws.root], { callPaths: c.callPaths, env });
       assertUsage(r, '--request', reason);
       assert.equal(c.total() + c.starts(), 0);
     }
-    // Exactly on the limit (65536 bytes) the entry hands the text on; the building block then refuses
-    // the question above its own limit (4000 characters) as a result, not a usage error.
-    const onLimit = files.request(`{"type":"review","tool":"claude","question":"${'x'.repeat(65536 - 58)}","paths":[]}`);
-    assert.equal(fs.statSync(onLimit).size, 65536);
+    // Exactly on the limit (MAX_REQUEST_BYTES) the entry hands the text on; the building block then refuses
+    // the question above its own limit (MAX_QUESTION_LENGTH) as a result, not a usage error.
+    assert.ok(MAX_REQUEST_BYTES - 58 > MAX_QUESTION_LENGTH, 'the question on the byte limit is above the question limit');
+    const onLimit = files.request(`{"type":"review","tool":"claude","question":"${'x'.repeat(MAX_REQUEST_BYTES - 58)}","paths":[]}`);
+    assert.equal(fs.statSync(onLimit).size, MAX_REQUEST_BYTES);
     const c = counted(paths);
     const r = await ask(['--request', onLimit, '--root', ws.root], { callPaths: c.callPaths, env });
-    assert.equal(r.last, 'result: error (12) - request refused: question: exceeds limit of 4000 characters');
+    assert.equal(r.last, `result: error (12) - request refused: question: exceeds limit of ${MAX_QUESTION_LENGTH} characters`);
     assert.equal(c.calls.claude, 1);
     assert.equal(c.starts(), 0);
   }));
@@ -1967,7 +1968,7 @@ const guestText = {
 const withTool = { claude: withClaude, codex: withCodex, vibe: withVibe };
 const toolArgs = (tool) => (tool === 'vibe' ? ['--model', TEST_MODEL] : []);
 
-test('ask rubric: a question of 4000 UTF-16 code units is accepted and the guest gets it with the block once, directly after the question (claude, codex, vibe)', async () => {
+test('ask rubric: a question of MAX_QUESTION_LENGTH UTF-16 code units is accepted and the guest gets it with the block once, directly after the question (claude, codex, vibe)', async () => {
   const question = 'q'.repeat(MAX_QUESTION_LENGTH);
   for (const tool of ['claude', 'codex', 'vibe']) {
     await withTool[tool](async (rig) => {
@@ -1982,14 +1983,14 @@ test('ask rubric: a question of 4000 UTF-16 code units is accepted and the guest
   }
 });
 
-test('ask rubric: a question of 4001 UTF-16 code units is refused by the building block as today, no guest starts (claude, codex, vibe)', async () => {
+test('ask rubric: a question of MAX_QUESTION_LENGTH + 1 UTF-16 code units is refused by the building block as today, no guest starts (claude, codex, vibe)', async () => {
   const question = 'q'.repeat(MAX_QUESTION_LENGTH + 1);
   for (const tool of ['claude', 'codex', 'vibe']) {
     await withTool[tool](async (rig) => {
       const c = counted(rig.paths);
       const r = await ask(['--request', rig.files.request(validRequest({ tool, question })), '--root', rig.ws.root, ...toolArgs(tool)], { callPaths: c.callPaths, env: rig.env });
       assert.equal(r.exit, RESULT_STATES.error, tool);
-      assert.equal(r.last, 'result: error (12) - request refused: question: exceeds limit of 4000 characters', tool);
+      assert.equal(r.last, `result: error (12) - request refused: question: exceeds limit of ${MAX_QUESTION_LENGTH} characters`, tool);
       assert.equal(c.starts(), 0, `no guest start, ${tool}`);
     });
   }

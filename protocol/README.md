@@ -45,9 +45,9 @@ Each limit has a test exactly on the limit (accepted) and one above (rejected).
 
 | Constant | Value | Meaning | Date and basis |
 |---|---|---|---|
-| `MAX_REQUEST_BYTES` | 65536 | size of the request file in bytes | 2026-11-20, set for the protocol contract, not derived from a tool measurement |
+| `MAX_REQUEST_BYTES` | 262144 | size of the request file in bytes | 2026-11-20, set for the protocol contract, not derived from a tool measurement; raised from 65536 on 2026-12-09 |
 | `MAX_PATHS` | 50 | distinct resolved paths in a request | 2026-11-20, same basis |
-| `MAX_QUESTION_LENGTH` | 4000 | length of the question (UTF-16 code units) | 2026-11-20, same basis |
+| `MAX_QUESTION_LENGTH` | 100000 | length of the question (UTF-16 code units) | 2026-11-20, same basis; raised from 4000 on 2026-12-09 |
 | `MAX_ANSWER_LENGTH` | 200000 | length of the guest answer (UTF-16 code units) | 2026-11-20, same basis |
 
 The contract names exactly these four limits. A finding id has no maximum length, and the duration

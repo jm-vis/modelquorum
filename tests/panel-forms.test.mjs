@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PANEL_USAGE, fieldPath, panelPrecheck, runPanel } from '../scripts/panel.mjs';
-import { TOOLS } from '../protocol/contract.mjs';
+import { MAX_QUESTION_LENGTH, MAX_REQUEST_BYTES, TOOLS } from '../protocol/contract.mjs';
 import { assertSameList } from './helpers.mjs';
 
 const VALID_SEAT = Object.freeze({ id: 'a', tool: 'claude', role: 'voting' });
@@ -121,14 +121,14 @@ test('forms:request is a folder instead of a file', withFixture(async (fx) => {
   await expectRefusal(fx, optionArgs(fx), '--request', 'lineup file cannot be read');
 }));
 
-// 65536 bytes: the JSON object padded with spaces to exactly 65536 bytes (the limit is accepted);
-// one more space gives 65537 bytes (refused).
+// MAX_REQUEST_BYTES: the JSON object padded with spaces to exactly MAX_REQUEST_BYTES (the limit is
+// accepted); one more space is one byte above (refused).
 const padTo = (size) => {
   const text = JSON.stringify(validLineup());
   return text + ' '.repeat(size - Buffer.byteLength(text));
 };
-accepted('request file of exactly 65536 bytes is accepted', padTo(65536));
-lineupRefusal('request file of 65537 bytes is refused', padTo(65537), '--request', 'lineup file exceeds the limit of 65536 bytes');
+accepted('request file of exactly MAX_REQUEST_BYTES bytes is accepted', padTo(MAX_REQUEST_BYTES));
+lineupRefusal('request file of MAX_REQUEST_BYTES + 1 bytes is refused', padTo(MAX_REQUEST_BYTES + 1), '--request', `lineup file exceeds the limit of ${MAX_REQUEST_BYTES} bytes`);
 
 lineupRefusal('request file with invalid UTF-8', Buffer.concat([Buffer.from('{"question":"'), Buffer.from([0xc3, 0x28]), Buffer.from('"}')]), 'request', 'not valid UTF-8');
 
@@ -170,12 +170,13 @@ lineupRefusal('type of the wrong type (number)', validLineup({ type: 5 }), 'type
 // 4. question (a count of UTF-16 code units)
 accepted('question with text is accepted', validLineup({ question: 'Is it fine?' }));
 accepted('question empty is accepted by the check (the building block refuses it later)', validLineup({ question: '' }));
-// 4000 code units: 'x' repeated 4000 times is the limit (accepted); 4001 is one above (refused).
-accepted('question of exactly 4000 code units is accepted', validLineup({ question: 'x'.repeat(4000) }));
-lineupRefusal('question of 4001 code units is refused', validLineup({ question: 'x'.repeat(4001) }), 'question', 'exceeds the limit of 4000 characters');
-// An astral character is two code units: 2000 of them are 4000 units (accepted), 2001 are 4002 (refused).
-accepted('question of 2000 astral characters (4000 code units) is accepted', validLineup({ question: '\u{1F600}'.repeat(2000) }));
-lineupRefusal('question of 2001 astral characters (4002 code units) is refused', validLineup({ question: '\u{1F600}'.repeat(2001) }), 'question', 'exceeds the limit of 4000 characters');
+// MAX_QUESTION_LENGTH code units: 'x' repeated that often is the limit (accepted); one more is above (refused).
+const QUESTION_OVER = `exceeds the limit of ${MAX_QUESTION_LENGTH} characters`;
+accepted('question of exactly MAX_QUESTION_LENGTH code units is accepted', validLineup({ question: 'x'.repeat(MAX_QUESTION_LENGTH) }));
+lineupRefusal('question of MAX_QUESTION_LENGTH + 1 code units is refused', validLineup({ question: 'x'.repeat(MAX_QUESTION_LENGTH + 1) }), 'question', QUESTION_OVER);
+// An astral character is two code units: half the limit of them is exactly the limit (accepted), one more is two units above (refused).
+accepted('question of MAX_QUESTION_LENGTH / 2 astral characters (the limit in code units) is accepted', validLineup({ question: '\u{1F600}'.repeat(MAX_QUESTION_LENGTH / 2) }));
+lineupRefusal('question of MAX_QUESTION_LENGTH / 2 + 1 astral characters (two code units above) is refused', validLineup({ question: '\u{1F600}'.repeat(MAX_QUESTION_LENGTH / 2 + 1) }), 'question', QUESTION_OVER);
 lineupRefusal('question of the wrong type (number)', validLineup({ question: 5 }), 'question', 'must be a string');
 lineupRefusal('question null', validLineup({ question: null }), 'question', 'must be a string');
 

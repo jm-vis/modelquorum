@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RESULT_STATES } from '../protocol/contract.mjs';
+import { MAX_REQUEST_BYTES, RESULT_STATES } from '../protocol/contract.mjs';
 import { FORMAT_VERSION, runAsk } from '../scripts/ask.mjs';
 import { runPanel } from '../scripts/panel.mjs';
 import { routeLine } from '../scripts/routes.mjs';
@@ -541,15 +541,15 @@ test('selftest --route: the write stops between the sibling file and the rename:
   assert.deepEqual(fs.readdirSync(rig.base).filter((name) => name.endsWith('.tmp')), [], 'the sibling file is removed');
 }));
 
-test('selftest --route: a new route record with which the record file reaches 65537 bytes is a record error; the old file stays byte for byte and its tool entry in force; at 65536 bytes it is written (the read limit RECORD_READ_LIMIT = MAX_REQUEST_BYTES)', withRig(async (rig) => {
+test('selftest --route: a new route record with which the record file reaches MAX_REQUEST_BYTES + 1 bytes is a record error; the old file stays byte for byte and its tool entry in force; at MAX_REQUEST_BYTES it is written (the read limit RECORD_READ_LIMIT = MAX_REQUEST_BYTES)', withRig(async (rig) => {
   rig.output(selftestOutput());
   const tools = { claude: { version: INSTALLED, checked: TODAY } };
   const padOf = (k) => ({ tool: 'codex', address: null, model_requested: 'pad', model_observed: 'x'.repeat(k), version: '1', checked: TODAY });
   // the text after the write: the tool entry, the record of `local` and the padding record `pad`;
-  // its size grows by one byte per character of the padding, so k = 65537 - size(k = 0)
+  // its size grows by one byte per character of the padding, so k = MAX_REQUEST_BYTES + 1 - size(k = 0)
   const after = (k) => recordText(tools, { local: recordOf(LOCAL), pad: padOf(k) });
-  const k = 65537 - Buffer.byteLength(after(0));
-  assert.equal(Buffer.byteLength(after(k)), 65537, 'the text after the write: 65537 bytes');
+  const k = MAX_REQUEST_BYTES + 1 - Buffer.byteLength(after(0));
+  assert.equal(Buffer.byteLength(after(k)), MAX_REQUEST_BYTES + 1, 'the text after the write: one byte above the limit');
   rig.record({ pad: padOf(k) }, tools);
   const before = fs.readFileSync(rig.files.state);
   const over = await selftest(rig, selftestArgs(rig), { env: rig.env({ MQ_ROUTE_READ: 'note.txt' }) });
@@ -558,10 +558,10 @@ test('selftest --route: a new route record with which the record file reaches 65
   assert.equal(readRecord(rig.files.state).entries.claude.version, INSTALLED);
   // one byte less: exactly the limit, written
   rig.record({ pad: padOf(k - 1) }, tools);
-  assert.equal(Buffer.byteLength(after(k - 1)), 65536);
+  assert.equal(Buffer.byteLength(after(k - 1)), MAX_REQUEST_BYTES);
   const at = await selftest(rig, selftestArgs(rig), { env: rig.env({ MQ_ROUTE_READ: 'note.txt' }) });
   assert.equal(at.lines.at(-1), `record: written - route local, version ${INSTALLED}, checked ${TODAY}`);
-  assert.equal(fs.statSync(rig.files.state).size, 65536);
+  assert.equal(fs.statSync(rig.files.state).size, MAX_REQUEST_BYTES);
 }));
 
 test('selftest --route: a green self-test whose proof record names a model the record reader refuses (U+00AD): no record, the record file byte for byte as before and its tool entry in force', withRig(async (rig) => {

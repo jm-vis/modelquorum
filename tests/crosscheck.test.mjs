@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { runCommand } from '../scripts/command.mjs';
 import { checkEntry, runCrosscheck } from '../scripts/crosscheck.mjs';
-import { RECORD_FILE_OPS } from '../scripts/version-record.mjs';
+import { RECORD_FILE_OPS, RECORD_READ_LIMIT } from '../scripts/version-record.mjs';
 import { createCallPath as createClaudeCallPath } from '../tools/claude/call-path.mjs';
 import { resolveClaude } from '../tools/claude/resolve.mjs';
 import { readVersion } from '../tools/claude/run.mjs';
@@ -859,7 +859,7 @@ test('entry: for each form listed in the test the report call returns without re
     ['empty file', '', 'entry: invalid JSON'],
     ['white space only file', ' \n\t\n', 'entry: invalid JSON'],
     ['byte order mark', `\ufeff${text}`, 'entry: byte order mark is not allowed'],
-    ['larger than the read limit', `${text}${' '.repeat(65536)}`, 'entry: larger than the read limit'],
+    ['larger than the read limit', `${text}${' '.repeat(RECORD_READ_LIMIT)}`, 'entry: larger than the read limit'],
   ];
   for (const [label, content, expected] of cases) await assertEntryRed(`entry-${label.replace(/[^a-z0-9]+/gi, '-')}`, content, expected);
   // a foreign line ending is white space for JSON: accepted, green
@@ -902,7 +902,7 @@ test('run file: for each form listed in the test the report call returns without
     ['truncated JSON', text.slice(0, 20), 'run file: invalid JSON'],
     ['empty file', '', 'run file: invalid JSON'],
     ['byte order mark', `\ufeff${text}`, 'run file: byte order mark is not allowed'],
-    ['larger than the read limit', `${text}${' '.repeat(65536)}`, 'run file: larger than the read limit'],
+    ['larger than the read limit', `${text}${' '.repeat(RECORD_READ_LIMIT)}`, 'run file: larger than the read limit'],
   ];
   for (const [label, content, expected] of cases) {
     const folder = await greenCopy(`run-file-${label.replace(/[^a-z0-9]+/gi, '-')}`);

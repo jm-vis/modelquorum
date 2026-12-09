@@ -53,8 +53,8 @@ import { isModelName, isThinkingLevel } from '../../vibe/recipe.mjs';
 /** The largest event read from stdin, in bytes; one byte more is a refusal. */
 export const MAX_EVENT_BYTES = 1024 * 1024;
 
-/** The largest envelope read, in bytes (a request of 65536 bytes is about 87400 in base64). */
-export const MAX_ENVELOPE_BYTES = 256 * 1024;
+/** The largest envelope read, in bytes (a request of 262144 bytes is about 349600 in base64). */
+export const MAX_ENVELOPE_BYTES = 512 * 1024;
 
 /** The largest output of `ask` kept, in bytes; a longer output is no result. */
 export const MAX_ASK_OUTPUT_BYTES = 8 * 1024 * 1024;
@@ -63,7 +63,7 @@ export const MAX_ASK_OUTPUT_BYTES = 8 * 1024 * 1024;
 export const GRACE_MS = 30000;
 
 /** The largest request of an envelope, in bytes (the limit of the protocol). */
-const MAX_REQUEST_BYTES = 65536;
+const MAX_REQUEST_BYTES = 262144;
 
 /** The prefix of the one output line of `ask --handoff`. */
 export const HANDOFF_PREFIX = 'handoff: ';

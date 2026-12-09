@@ -4,20 +4,25 @@
 // result names the Vibe session that started it (`origin`, `scripts/origin.mjs`: state `given`, tool
 // `vibe`, source `option`). Vibe gives its commands no session id of their own; its hooks get it on stdin.
 //
+// This file stands alone: it imports only from Node (`node:`), so it can be copied
+// into `~/.vibe/hooks/` under another name, without the rest of the package. `ORIGIN_ID`, `isPlainObject`
+// and `ownField` are therefore written out here; a test keeps `ORIGIN_ID` equal to `scripts/origin.mjs`.
+//
 // The steps (the event as Vibe hands it to a `pre_tool` hook: `session_id`, `tool_name`, `tool_input`
 // with the command text in `tool_input.command`):
 //
 //   1. read the event from stdin (at most `MAX_EVENT_BYTES`; a larger or unreadable event: no output)
 //   2. the tool is `file_system.bash` or `process.start`, `tool_input.command` is text, and the session
 //      id passes the id rule of `origin` (`ORIGIN_ID`); otherwise no output
-//   3. the command is one direct call (`extendedCommand`): after `trim` it starts with `modelquorum ask `
-//      or `modelquorum panel ` (a comparison of the start of the text), it holds none of the characters
-//      `;`, `&`, `|`, `<`, `>`, `#`, the backtick, `$`, `(`, `)`, `{`, `}` and no line break, it does not
-//      end with `\`, it holds an even number of `"` and of `'`, and none of its shell words (`wordsOf`,
-//      quotes removed) is `--origin` or `--origin-record`; otherwise no output
-//   4. print `{"hook_specific_output":{"tool_input":{...}}}`: the tool input of the event with the command
-//      text after `trim` and ` --origin vibe:<session id>` (the id needs no quotes: it holds only
-//      A-Z, a-z, 0-9, `.`, `_` and `-`)
+//   3. the command is one direct call (`extendedCommand`): it has no white space at its start or end
+//      (`command === command.trim()`, so Unicode spaces such as U+00A0 count too), it starts with
+//      `modelquorum ask ` or `modelquorum panel ` (a comparison of the start of the unchanged text), it
+//      holds none of the characters `;`, `&`, `|`, `<`, `>`, `#`, the backtick, `$`, `(`, `)`, `{`, `}`
+//      and no line break, it does not end with `\`, it holds an even number of `"` and of `'`, and none
+//      of its shell words (`wordsOf`, quotes removed) is `--origin` or `--origin-record`; otherwise no output
+//   4. print `{"hook_specific_output":{"tool_input":{...}}}`: the tool input of the event with the
+//      unchanged command text and ` --origin vibe:<session id>` after it (the id needs no quotes: it holds
+//      only A-Z, a-z, 0-9, `.`, `_` and `-`)
 //
 // No output leaves the command unchanged. The hook never refuses a tool call, never sends text to the
 // model and changes nothing but the one command; the exit code is always 0. It reads nothing of the
@@ -25,8 +30,15 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ORIGIN_ID } from '../../../scripts/origin.mjs';
-import { isPlainObject, ownField } from '../../shared/objects.mjs';
+
+/** The id rule of `origin` (same `source` and `flags` as `ORIGIN_ID` in `scripts/origin.mjs`, kept equal by a test). */
+export const ORIGIN_ID = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,127}$/;
+
+/** True for an object that is not null and not a list. */
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** The own field `key` of a plain object, or undefined (one read). */
+const ownField = (object, key) => (isPlainObject(object) && Object.hasOwn(object, key) ? object[key] : undefined);
 
 /** The largest event read from stdin, in bytes; a larger event gives no output. */
 export const MAX_EVENT_BYTES = 1024 * 1024;
@@ -34,7 +46,7 @@ export const MAX_EVENT_BYTES = 1024 * 1024;
 /** The shell tools of Vibe whose command the hook may extend. */
 export const SHELL_TOOLS = Object.freeze(['file_system.bash', 'process.start']);
 
-/** The starts of a direct call, compared with the command text after `trim`. */
+/** The starts of a direct call, compared with the unchanged command text. */
 export const COMMAND_PREFIXES = Object.freeze(['modelquorum ask ', 'modelquorum panel ']);
 
 /** The characters that make a command more than one direct call; such a command stays unchanged. */
@@ -66,17 +78,18 @@ export function wordsOf(text) {
 
 /**
  * The command with ` --origin vibe:<session id>` after it, or undefined when it stays unchanged: an id
- * that does not pass `ORIGIN_ID`, a command that is not text or not one direct call (step 3 above).
+ * that does not pass `ORIGIN_ID`, a command that is not text, has white space at its start or end, or is
+ * not one direct call (step 3 above).
  */
 export function extendedCommand(command, sessionId) {
   if (typeof command !== 'string' || typeof sessionId !== 'string' || !ORIGIN_ID.test(sessionId)) return undefined;
+  if (command !== command.trim()) return undefined;
   if (REFUSED_CHARACTERS.some((character) => command.includes(character))) return undefined;
-  const trimmed = command.trim();
-  if (!COMMAND_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return undefined;
-  if (trimmed.endsWith('\\')) return undefined;
-  if (countOf(trimmed, '"') % 2 !== 0 || countOf(trimmed, "'") % 2 !== 0) return undefined;
-  if (wordsOf(trimmed).some((word) => ORIGIN_ARGUMENTS.includes(word))) return undefined;
-  return `${trimmed} ${ORIGIN_OPTION} vibe:${sessionId}`;
+  if (!COMMAND_PREFIXES.some((prefix) => command.startsWith(prefix))) return undefined;
+  if (command.endsWith('\\')) return undefined;
+  if (countOf(command, '"') % 2 !== 0 || countOf(command, "'") % 2 !== 0) return undefined;
+  if (wordsOf(command).some((word) => ORIGIN_ARGUMENTS.includes(word))) return undefined;
+  return `${command} ${ORIGIN_OPTION} vibe:${sessionId}`;
 }
 
 /** The event as an object, or undefined for an empty, unreadable or non-object event. */

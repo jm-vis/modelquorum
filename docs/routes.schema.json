@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://modelquorum.invalid/routes.schema.json",
   "title": "modelquorum routes file",
-  "description": "The routes file of modelquorum. The reader of the repository (scripts/routes.mjs) is binding; this schema describes the basic form and takes every file the reader takes. The reader also refuses: more than 65536 bytes, a byte order mark, invalid UTF-8, a duplicate key, the keys __proto__, constructor and prototype, a route id given twice, a fallback entry that names no route or a route twice, in model, data_class and base_url every control, format or other invisible character, a data_class of more than 200 UTF-16 code units (maxLength here counts characters), and a base_url that the URL parser (new URL) refuses, for example a port that is not a number, or parses with a nonempty username or password (for example https:////user@example.org).",
+  "description": "The routes file of modelquorum. The reader of the repository (scripts/routes.mjs) is binding; this schema describes the basic form and takes every file the reader takes. The reader also refuses: more than 262144 bytes, a byte order mark, invalid UTF-8, a duplicate key, the keys __proto__, constructor and prototype, a route id given twice, a fallback entry that names no route or a route twice, in model, data_class and base_url every control, format or other invisible character, a data_class of more than 200 UTF-16 code units (maxLength here counts characters), and a base_url that the URL parser (new URL) refuses, for example a port that is not a number, or parses with a nonempty username or password (for example https:////user@example.org).",
   "type": "object",
   "additionalProperties": false,
   "required": ["routes"],
