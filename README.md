@@ -4,7 +4,7 @@
 
 Let your AI coding tools consult each other: one leads, others review. Read-only, with proof.
 
-Version 0.4.1 of ModelQuorum (package and command: `modelquorum`): the protocol contract and the
+Version 0.4.2 of ModelQuorum (package and command: `modelquorum`): the protocol contract and the
 building blocks for Claude Code, Codex and Mistral Vibe.
 
 ## Why ModelQuorum
@@ -59,9 +59,11 @@ From source:
     node scripts/modelquorum.mjs
 
 From a clone as the global command: `npm run install-global` packs the committed clone and installs
-that package (a clone with uncommitted changes is refused). `modelquorum --version` (`--json` for
-`{"version","commit"}`) shows which state runs, e.g. `modelquorum 0.4.1 (21ddce4)`; a clone shows its
-own commit, with `+dirty` for uncommitted changes.
+that package (a clone with uncommitted changes is refused). `modelquorum --version` shows which state runs, e.g. `modelquorum 0.4.1 (21ddce4)`; a clone shows its
+own commit, with `+dirty` for uncommitted changes. `--version --json` adds the contract a caller can
+rely on: `{"version","commit","protocol","limits","request_fields","request_types","tools"}`, the limits as
+`max_question_length`, `max_request_bytes`, `max_paths` and `max_answer_length` (protocol/README.md,
+"Limits"). A caller checks `protocol` and reads the limits from there instead of keeping its own copy.
 
 Without arguments the command prints its usage line and exits with code 2; it starts no tool and
 calls no model. The examples in this README and in the tool READMEs are written for a clone: with

@@ -4,13 +4,15 @@
 // (`scripts/versions.mjs`) or `crosscheck` (`scripts/crosscheck.mjs`, with the bindings of `versions`). `scripts/modelquorum.mjs` binds it to the real calls and the environment of
 // its process; a test binds local stand-ins. An unknown subcommand or none prints the usage line and
 // returns exit code 2; nothing is started. `--version` prints the version of this package and the
-// commit it was built from (`readOwnVersion`), so a caller can check which state it runs.
+// commit it was built from (`readOwnVersion`), so a caller can check which state it runs; with
+// `--json` also the protocol version, the limits, the request types and the tools of the contract.
 
 import { execFileSync, execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MAX_ANSWER_LENGTH, MAX_PATHS, MAX_QUESTION_LENGTH, MAX_REQUEST_BYTES, PROTOCOL_VERSION, REQUEST_REQUIRED_FIELDS, REQUEST_TYPES, TOOLS } from '../protocol/contract.mjs';
 import { runAsk } from './ask.mjs';
 import { runCrosscheck } from './crosscheck.mjs';
 import { runPanel } from './panel.mjs';
@@ -72,6 +74,17 @@ export function installGlobal(root = PACKAGE_ROOT) {
   }
 }
 
+/** The contract facts of `--version --json`, read from `protocol/contract.mjs`, never copied. */
+function protocolFacts() {
+  return {
+    protocol: PROTOCOL_VERSION,
+    limits: { max_question_length: MAX_QUESTION_LENGTH, max_request_bytes: MAX_REQUEST_BYTES, max_paths: MAX_PATHS, max_answer_length: MAX_ANSWER_LENGTH },
+    request_fields: [...REQUEST_REQUIRED_FIELDS],
+    request_types: [...REQUEST_TYPES],
+    tools: [...TOOLS],
+  };
+}
+
 export const COMMAND_USAGE = 'usage: modelquorum --version [--json] | modelquorum ask --request <file> --root <folder> [options] | modelquorum panel --request <file> --root <folder> --out <folder> --log <file> --round <n> [--json] [--routes <file>] [--state <file>] [--origin <tool>:<id>] |modelquorum selftest claude|codex|vibe | modelquorum selftest --route <id> [--routes <file>] [--state <file>] | modelquorum versions --state <file> [--check <tool>] [options] | modelquorum crosscheck --new|--run|--report <folder> [options]';
 
 /**
@@ -88,7 +101,7 @@ export async function runCommand({ argv, callPaths, selftestBindings, versionsBi
   const [subcommand, ...rest] = Array.isArray(argv) ? argv : [];
   if (subcommand === '--version' && (rest.length === 0 || (rest.length === 1 && rest[0] === '--json'))) {
     const own = ownVersion();
-    print(rest.length ? JSON.stringify(own) : `modelquorum ${own.version} (${own.commit})`);
+    print(rest.length ? JSON.stringify({ ...own, ...protocolFacts() }) : `modelquorum ${own.version} (${own.commit})`);
     return 0;
   }
   // A call through a route reads the installed version by the version step of `versions`.

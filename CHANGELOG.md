@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-09
+
+### Added
+
+- `modelquorum --version --json` also reports the contract: `protocol` (`PROTOCOL_VERSION`, now `"1"`),
+  `limits` (`max_question_length`, `max_request_bytes`, `max_paths`, `max_answer_length`),
+  `request_fields`, `request_types` and `tools`, all read from `protocol/contract.mjs`, so a caller needs no copy.
+
 ## [0.4.1] - 2026-12-09
 
 ### Added

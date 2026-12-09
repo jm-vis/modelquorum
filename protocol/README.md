@@ -50,6 +50,12 @@ Each limit has a test exactly on the limit (accepted) and one above (rejected).
 | `MAX_QUESTION_LENGTH` | 100000 | length of the question (UTF-16 code units) | 2026-11-20, same basis; raised from 4000 on 2026-12-09 |
 | `MAX_ANSWER_LENGTH` | 200000 | length of the guest answer (UTF-16 code units) | 2026-11-20, same basis |
 
+`modelquorum --version --json` reports these four limits (`limits.max_request_bytes`,
+`limits.max_paths`, `limits.max_question_length`, `limits.max_answer_length`) with the contract version
+`PROTOCOL_VERSION` (`protocol`, now `"1"`), the request fields, the request types and the tools, all read from
+`contract.mjs`. `PROTOCOL_VERSION` is raised on a change a caller must notice: a field, a limit, a
+request type or a tool removed or narrowed.
+
 The contract names exactly these four limits. A finding id has no maximum length, and the duration
 in the proof record is bounded only by the number format (see below), not by a chosen limit.
 

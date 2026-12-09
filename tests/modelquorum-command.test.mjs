@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RESULT_STATES } from '../protocol/contract.mjs';
+import { MAX_ANSWER_LENGTH, MAX_PATHS, MAX_QUESTION_LENGTH, MAX_REQUEST_BYTES, PROTOCOL_VERSION, REQUEST_REQUIRED_FIELDS, REQUEST_TYPES, RESULT_STATES, TOOLS } from '../protocol/contract.mjs';
 import { BUILD_INFO_FILE, COMMAND_USAGE, readOwnVersion, runCommand } from '../scripts/command.mjs';
 import { runSelftestCommand } from '../scripts/selftest-command.mjs';
 import { loadRecording, makeStandIn as makeClaudeStandIn, standInCallPath as claudeStandInPath } from './claude-helpers.mjs';
@@ -62,7 +62,17 @@ test('--version: version and commit, as a line or JSON; extra arguments are a us
   const line = await collect((print) => runCommand({ argv: ['--version'], callPaths: {}, selftestBindings: never, env: {}, print, ownVersion }));
   assert.deepEqual(line, { exit: 0, lines: ['modelquorum 9.9.9 (abc1234)'] });
   const json = await collect((print) => runCommand({ argv: ['--version', '--json'], callPaths: {}, selftestBindings: never, env: {}, print, ownVersion }));
-  assert.deepEqual(json, { exit: 0, lines: ['{"version":"9.9.9","commit":"abc1234"}'] });
+  assert.equal(json.exit, 0);
+  assert.equal(json.lines.length, 1);
+  assert.deepEqual(JSON.parse(json.lines[0]), {
+    version: '9.9.9',
+    commit: 'abc1234',
+    protocol: PROTOCOL_VERSION,
+    limits: { max_question_length: MAX_QUESTION_LENGTH, max_request_bytes: MAX_REQUEST_BYTES, max_paths: MAX_PATHS, max_answer_length: MAX_ANSWER_LENGTH },
+    request_fields: [...REQUEST_REQUIRED_FIELDS],
+    request_types: [...REQUEST_TYPES],
+    tools: [...TOOLS],
+  });
   const extra = await collect((print) => runCommand({ argv: ['--version', 'x'], callPaths: {}, selftestBindings: never, env: {}, print, ownVersion }));
   assert.deepEqual(extra, { exit: 2, lines: [COMMAND_USAGE] });
 });

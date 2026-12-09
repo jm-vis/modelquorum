@@ -2,6 +2,13 @@
 // Constants only. The checks live in `validate.mjs`.
 
 /**
+ * The version of this contract, reported by `modelquorum --version --json` together with the limits,
+ * request types and tools below, so a caller reads them instead of keeping its own copy. Raised on a
+ * change a caller must notice (a field, a limit, a request type or a tool removed or narrowed).
+ */
+export const PROTOCOL_VERSION = '1';
+
+/**
  * Request types, a fixed list. `plain_question` is no review: the guest gets the question of the
  * request unchanged, without the review rubric, and its answer never gives a verdict.
  */
